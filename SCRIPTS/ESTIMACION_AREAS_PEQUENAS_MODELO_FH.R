@@ -597,7 +597,6 @@ mostrar_etapa("3. Funciones del modelo Fay-Herriot definidas")
 # Una candidata es una variable con relacion teorica con el indicador (p. 28).
 # Reglas de las candidatas:
 #   - BDH general y BDH con componente variable no van en el mismo modelo: el segundo esta contenido en el primero.
-#   - La matricula particular solo es candidata de pobreza: su relacion teorica, la capacidad de pago de los hogares por servicios privados, se planteo solo para ese indicador.
 # Criterio: una variable se conserva si su coeficiente es significativo (p < 0,05); las demas se retiran porque "may introduce noise" (p. 104).
 # Se revisa tambien el VIF (mayor que 5, pp. 21 y 106).
 # Signo esperado de poblacion_urbana en inasistencia, pobreza y NBI: negativo, porque estas privaciones son mayores en el area rural.
