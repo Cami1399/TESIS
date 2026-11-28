@@ -352,8 +352,10 @@ ajustar_fay_herriot <- function(indicador_fh, variables, signo_esperado) {
               residuo_estandarizado = residuo, u_d_pp = 100 * efecto,
               distancia_cook = unname(cook), influyente = distancia_cook > 4 / nrow(d))
 
-  vif <- if (ncol(X) < 2) NA_real_ else
-    max(map_dbl(seq_len(ncol(X)), \(j) 1 / (1 - summary(lm(X[, j] ~ X[, -j]))$r.squared)))
+  vif_variables <- if (ncol(X) < 2) rep(NA_real_, ncol(X)) else
+    map_dbl(seq_len(ncol(X)), \(j) 1 / (1 - summary(lm(X[, j] ~ X[, -j]))$r.squared))
+  vif <- if (ncol(X) < 2) NA_real_ else max(vif_variables)
+  coeficientes$vif <- c(NA_real_, vif_variables)
   error_directo <- sqrt(psi_d)
   cv_directo <- if_else(prop > 0, 100 * error_directo / prop, NA_real_)
   cv_fh <- if_else(eblup > 0, 100 * error_fh / eblup, NA_real_)
@@ -595,7 +597,7 @@ mostrar_etapa("3. Funciones del modelo Fay-Herriot definidas")
 # Una candidata es una variable con relacion teorica con el indicador (p. 28).
 # Reglas de las candidatas:
 #   - BDH general y BDH con componente variable no van en el mismo modelo: el segundo esta contenido en el primero.
-#   - La matricula particular solo es candidata de pobreza.
+#   - La matricula particular solo es candidata de pobreza: su relacion teorica, la capacidad de pago de los hogares por servicios privados, se planteo solo para ese indicador.
 # Criterio: una variable se conserva si su coeficiente es significativo (p < 0,05); las demas se retiran porque "may introduce noise" (p. 104).
 # Se revisa tambien el VIF (mayor que 5, pp. 21 y 106).
 # Signo esperado de poblacion_urbana en inasistencia, pobreza y NBI: negativo, porque estas privaciones son mayores en el area rural.
@@ -607,7 +609,7 @@ tabla_significancia <- function(ajuste) {
     filter(termino != "(constante)") %>%
     transmute(indicador, variable = termino, beta, ee_beta, p_valor,
               significativa = if_else(p_valor < 0.05, "si", "no"),
-              signo_esperado, signo_observado)
+              signo_esperado, signo_observado, vif)
 }
 
 # Muestra la tabla de significancia y los atributos del modelo.
@@ -1155,7 +1157,7 @@ tablas_generales <- list(
   `Tabla 7. Supuestos y precisión` = a_lo_ancho("Supuestos"),
   `Tabla 8. Concordancia con la provincia (R = directo de la provincia / promedio FH de sus cantones)` = a_lo_ancho("Provincia"),
   `Tabla 9. Modelo con todas las variables candidatas (escala %)` = map(modelos_candidatas, \(m)
-    tabla_significancia(m) %>% mutate(vif_maximo = m$validacion$vif_maximo)) %>%
+    tabla_significancia(m)) %>%
     list_rbind() %>%
     transmute(Indicador = unname(nombre_largo[indicador]),
               `Variable candidata` = unname(nombre_variable[variable]),
@@ -1166,7 +1168,7 @@ tablas_generales <- list(
               `Decisión` = case_when(significativa == "no" ~ "Se retira",
                                      signo_observado == signo_esperado ~ "Se conserva",
                                      TRUE ~ "Se conserva (signo no esperado)"),
-              `VIF máximo del modelo` = vif_maximo))
+              `VIF` = vif))
 
 ## 7.2 Consola ----
 
