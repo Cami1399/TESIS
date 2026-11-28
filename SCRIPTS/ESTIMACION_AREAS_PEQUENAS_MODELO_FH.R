@@ -23,7 +23,7 @@ stopifnot(requireNamespace("sae", quietly = TRUE),
 
 # Se pueden definir antes de source() para usar otras carpetas.
 if (!exists("carpeta_datos"))  carpeta_datos  <- "C:/Users/camil/OneDrive/Desktop/TESIS/DATAS_PROCESADAS"
-# Las tres tablas de estimaciones van a DATAS_PROCESADAS (reemplazan las del script anterior).
+# Las tres tablas de estimaciones van a DATAS_PROCESADAS.
 if (!exists("carpeta_salida")) carpeta_salida <- carpeta_datos
 if (!exists("exportar_tabla")) exportar_tabla <- TRUE
 # Los graficos y la tabla de resultados van a SCRIPTS/SALIDAS_EXPLORACIONES/salidas_modelo_fh; los resultados y la validacion tambien se muestran en consola.
@@ -598,6 +598,7 @@ mostrar_etapa("3. Funciones del modelo Fay-Herriot definidas")
 #   - La matricula particular solo es candidata de pobreza.
 # Criterio: una variable se conserva si su coeficiente es significativo (p < 0,05); las demas se retiran porque "may introduce noise" (p. 104).
 # Se revisa tambien el VIF (mayor que 5, pp. 21 y 106).
+# Signo esperado de poblacion_urbana en inasistencia, pobreza y NBI: negativo, porque estas privaciones son mayores en el area rural.
 
 
 # Tabla de significancia de un indicador.
@@ -626,13 +627,13 @@ mostrar_candidatas <- function(ajuste, titulo) {
 
 ## 4.1 Inasistencia de 12 a 17 anios ----
 
-#   theta_d = b0 + b1*abandono_escolar_d + b2*bdh_general_d + b3*poblacion_urbana_d + b4*empleo_formal_d + u_d
+#   theta_d = b0 + b1*abandono_escolar_d + b2*bdh_general_d + b3*poblacion_urbana_d + u_d
 # Se mantienen abandono_escolar y bdh_general, significativas y con el signo esperado.
-# poblacion_urbana y empleo_formal no son significativas y se retiran.
+# poblacion_urbana no es significativa y se retira.
 cand_inasistencia <- ajustar_fay_herriot(
   "inasistencia_12_17",
-  c("abandono_escolar", "bdh_general", "poblacion_urbana", "empleo_formal"),
-  c(1, 1, NA, NA))
+  c("abandono_escolar", "bdh_general", "poblacion_urbana"),
+  c(1, 1, -1))
 mostrar_candidatas(cand_inasistencia, "4.1 Inasistencia 12-17")
 
 ## 4.2 Desempleo ----
@@ -655,7 +656,7 @@ mostrar_candidatas(cand_desempleo, "4.2 Desempleo")
 cand_pobreza <- ajustar_fay_herriot(
   "pobreza_ingresos",
   c("bdh_general", "salario_basico", "matricula_particular", "poblacion_urbana"),
-  c(1, 1, -1, NA))
+  c(1, 1, -1, -1))
 mostrar_candidatas(cand_pobreza, "4.3 Pobreza por ingresos")
 
 ## 4.4 NBI adolescente ----
@@ -666,7 +667,7 @@ mostrar_candidatas(cand_pobreza, "4.3 Pobreza por ingresos")
 cand_nbi <- ajustar_fay_herriot(
   "adolescentes_nbi_sobre_total_provisional",
   c("bdh_variable", "abandono_escolar", "poblacion_urbana"),
-  c(1, 1, NA))
+  c(1, 1, -1))
 mostrar_candidatas(cand_nbi, "4.4 NBI adolescente")
 
 ## 4.5 Hogares monoparentales con menores ----
@@ -1109,6 +1110,7 @@ mostrar_etapa("6.7 Concordancia con la provincia", resumen_provincia %>% corto()
 #   2. Resumen y precision          6. Varianza suavizada con efecto de diseno (GVF)
 #   3. Pesos de contraccion         7. Supuestos y precision
 #   4. Coeficientes de regresion    8. Concordancia con la provincia
+#   9. Modelo con todas las variables candidatas (signo esperado, coeficiente, valor p y decision)
 # Formato de tabla sin colores: titulo en negrita, cuadro alrededor, linea debajo del encabezado y linea despues de la primera columna; todos los decimales.
 # Las estimaciones por area no van aqui porque estan en estimaciones_fay_herriot.xlsx.
 stopifnot(requireNamespace("openxlsx", quietly = TRUE), length(resultados_fh) == 5)
@@ -1126,6 +1128,10 @@ a_lo_ancho <- function(tabla) {
     pivot_wider(names_from = nombre, values_from = valor)
 }
 validacion_orden <- validacion_fh %>% arrange(match(indicador, names(nombre_largo)))
+nombre_variable <- c(abandono_escolar = "Abandono escolar", bdh_general = "BDH general",
+                     bdh_variable = "BDH con componente variable", empleo_formal = "Empleo formal",
+                     salario_basico = "Salario básico", matricula_particular = "Matrícula particular",
+                     nacidos_sin_pareja = "Nacidos de madres sin pareja", poblacion_urbana = "Población urbana")
 
 tablas_generales <- list(
   `Tabla 1. Modelo de cada indicador` = a_lo_ancho("Modelo") %>%
@@ -1147,7 +1153,20 @@ tablas_generales <- list(
               `Diferencia AIC (con − sin)` = aic - aic_sin),
   `Tabla 6. Varianza suavizada con efecto de diseño (GVF)` = a_lo_ancho("GVF"),
   `Tabla 7. Supuestos y precisión` = a_lo_ancho("Supuestos"),
-  `Tabla 8. Concordancia con la provincia (R = directo de la provincia / promedio FH de sus cantones)` = a_lo_ancho("Provincia"))
+  `Tabla 8. Concordancia con la provincia (R = directo de la provincia / promedio FH de sus cantones)` = a_lo_ancho("Provincia"),
+  `Tabla 9. Modelo con todas las variables candidatas (escala %)` = map(modelos_candidatas, \(m)
+    tabla_significancia(m) %>% mutate(vif_maximo = m$validacion$vif_maximo)) %>%
+    list_rbind() %>%
+    transmute(Indicador = unname(nombre_largo[indicador]),
+              `Variable candidata` = unname(nombre_variable[variable]),
+              `Signo esperado` = case_when(signo_esperado > 0 ~ "+", signo_esperado < 0 ~ "−", TRUE ~ ""),
+              `Coeficiente` = 100 * beta,
+              `Signo obtenido` = if_else(signo_observado > 0, "+", "−"),
+              `Valor p` = p_valor,
+              `Decisión` = case_when(significativa == "no" ~ "Se retira",
+                                     signo_observado == signo_esperado ~ "Se conserva",
+                                     TRUE ~ "Se conserva (signo no esperado)"),
+              `VIF máximo del modelo` = vif_maximo))
 
 ## 7.2 Consola ----
 
