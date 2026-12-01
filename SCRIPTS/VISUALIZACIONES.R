@@ -5,6 +5,18 @@
 library(tidyverse)   # dplyr, tidyr, ggplot2, stringr, purrr, etc.
 library(readxl)      # lectura del Excel (no viene dentro de tidyverse)
 
+## 1.1b Paleta y letra de la tesis ----
+# Paleta "excel_Violet" del paquete ggthemes, por medio de paletteer: R reparte los colores con scale_fill_paletteer_d() y scale_colour_paletteer_d().
+# Los puntos toman el color de su caja.
+# Fondo blanco y letra serif en todos los graficos; las lineas de referencia van en gris.
+color_ref <- "grey30"
+# Color del texto sobre cada barra (blanco o negro), segun lo oscuro del tono que R asigna con PuBu
+texto_contraste <- function(n) {
+  colores <- as.character(paletteer::paletteer_d("ggthemes::excel_Violet"))[seq_len(n)]
+  ifelse(colSums(grDevices::col2rgb(colores) * c(.299, .587, .114)) / 255 < .55, "white", "black")
+}
+update_geom_defaults("text", list(family = "serif"))
+
 ## 1.2 Parametros que puedes cambiar ----
 carpeta_excel <- "C:/Users/camil/OneDrive/Desktop/TESIS/DATAS_PROCESADAS"
 ruta_excel    <- file.path(carpeta_excel, "comparacion_original_gvf_fay_herriot.xlsx")
@@ -150,13 +162,6 @@ etiquetas_g7 <- c(
   monoparental_jefatura_aproximacion       = "Monoparentalidad (aproximación)",
   pobreza_ingresos                         = "Pobreza por ingresos")
 orden_g7 <- intersect(names(etiquetas_g7), indicadores)
-relleno_g7 <- c("#222222", "#EEEEEE", "#1F5A80", "#4388B5", "#8FBBD9")
-puntos_g7  <- c("#222222", "#9E9E9E", "#1F5A80", "#4388B5", "#8FBBD9")
-raya_g7    <- c("white", "black", "white", "white", "black")
-names(relleno_g7) <- names(puntos_g7) <- names(raya_g7) <-
-  unname(etiquetas_g7[c("inasistencia_12_17", "desempleo_general",
-                        "adolescentes_nbi_sobre_total_provisional",
-                        "monoparental_jefatura_aproximacion", "pobreza_ingresos")])
 
 ## Datos ----
 d8 <- est %>%
@@ -181,28 +186,20 @@ grafico_cv_muestra <- function(datos, columna, titulo, eje_y, nota, limite, solo
   if (solo_general) {
     datos <- datos %>% mutate(panel = factor("Los 5 años"))
   } else {datos <- datos %>% mutate(panel = factor(as.character(anio), levels = as.character(anios_referencia)))}
-  medianas <- datos %>% group_by(panel, rango_muestra, ind7) %>%
-    summarise(mediana = median(cv), .groups = "drop") %>%
-    mutate(raya = raya_g7[as.character(ind7)])
   ggplot(datos, aes(rango_muestra, cv, fill = ind7)) +
-    geom_point(aes(colour = ind7),
-               position = position_jitterdodge(jitter.width = .15, dodge.width = .8),
-               size = ifelse(solo_general, 1, 0.8), alpha = .35, show.legend = FALSE) +
-    geom_boxplot(position = position_dodge(.8), width = .7, colour = "grey15",
-                 linewidth = .4, outlier.shape = NA) +
-    geom_errorbar(data = medianas, aes(x = rango_muestra, ymin = mediana, ymax = mediana,
-                                       group = ind7, colour = raya),
-                  position = position_dodge(.8), width = .7, linewidth = .9, inherit.aes = FALSE) +
+    geom_point(aes(colour = ind7), position = position_jitterdodge(jitter.width = .15, dodge.width = .8),
+               size = ifelse(solo_general, 1, 0.8), alpha = .6, show.legend = FALSE) +
+    geom_boxplot(position = position_dodge(.8), width = .7, linewidth = .4, outlier.shape = NA) +
     {if (!solo_general) facet_wrap(~panel, nrow = 1)} +
-    scale_fill_manual(values = relleno_g7, name = NULL) +
-    scale_colour_manual(values = c(puntos_g7, white = "white", black = "black"), guide = "none") +
+    paletteer::scale_fill_paletteer_d("ggthemes::excel_Violet", name = NULL) +
+    paletteer::scale_colour_paletteer_d("ggthemes::excel_Violet", guide = "none") +
     scale_y_continuous(labels = function(x) paste0(x, "%"), breaks = seq(0, 400, 20),
                        expand = expansion(mult = c(0, .05))) +
     coord_cartesian(ylim = c(0, limite)) +
     guides(fill = guide_legend(nrow = 2, byrow = TRUE)) +
     labs(title = titulo, x = "Tamaño de la muestra (registros)", y = eje_y, caption = nota) +
-    theme_minimal(base_size = 13) +
-    theme(plot.background = element_rect(fill = "#F8F9FB", colour = NA),
+    theme_minimal(base_size = 13, base_family = "serif") +
+    theme(plot.background = element_rect(fill = "white", colour = NA),
           panel.background = element_rect(fill = "white", colour = NA),
           panel.grid.minor = element_blank(), panel.grid.major.x = element_blank(),
           panel.grid.major.y = element_line(colour = "grey92"),
@@ -349,14 +346,14 @@ grafico_saltos <- function(etapas, titulo) {
               aes(label = paste0("n=", muestra_denominador)),
               vjust = -1, size = 3.4, colour = "grey30", show.legend = FALSE) +
     facet_wrap(~ etiqueta, nrow = 2, scales = "free_y") +
-    scale_colour_manual(values = c(Original = "#222222", `Fay-Herriot` = "#C0392B"), name = NULL) +
+    paletteer::scale_colour_paletteer_d("ggthemes::excel_Violet", name = NULL) +
     scale_x_continuous(breaks = 2021:2025, expand = expansion(mult = 0.13)) +
     scale_y_continuous(labels = function(x) paste0(x, "%"), expand = expansion(mult = c(0, .05))) +
     labs(title = titulo, x = "Año", y = "Estimación del indicador (%)",
          caption = paste0("n = registros encuestados del indicador en el cantón y el año. ",
                           "Cada recuadro tiene su propia escala.")) +
-    theme_minimal(base_size = 12) +
-    theme(plot.background = element_rect(fill = "#F8F9FB", colour = NA),
+    theme_minimal(base_size = 12, base_family = "serif") +
+    theme(plot.background = element_rect(fill = "white", colour = NA),
           panel.background = element_rect(fill = "white", colour = NA),
           panel.grid.minor = element_blank(),
           strip.text = element_text(face = "bold", size = 10.5),
@@ -473,7 +470,7 @@ grafico_saltos <- function(etapas, titulo) {
               aes(label = paste0("n=", muestra_denominador)),
               vjust = -1, size = 3.4, colour = "grey30", show.legend = FALSE) +
     facet_wrap(~ etiqueta, nrow = 2, scales = "free_y") +
-    scale_colour_manual(values = c(Original = "#222222", `Fay-Herriot` = "#C0392B"), name = NULL) +
+    paletteer::scale_colour_paletteer_d("ggthemes::excel_Violet", name = NULL) +
     scale_shape_manual(values = c(`FALSE` = 16, `TRUE` = 4),
                        labels = c(`FALSE` = "Estimable", `TRUE` = "Error cero (no estimable)"),
                        guide = if (any(datos_saltos_largo$cero_no_estimable)) "legend" else "none",
@@ -483,8 +480,8 @@ grafico_saltos <- function(etapas, titulo) {
     labs(title = titulo, x = "Año", y = "Estimación del indicador (%)",
          caption = paste0("n = registros encuestados del indicador en el cantón y el año. ",
                           "Cada recuadro tiene su propia escala.")) +
-    theme_minimal(base_size = 12) +
-    theme(plot.background = element_rect(fill = "#F8F9FB", colour = NA),
+    theme_minimal(base_size = 12, base_family = "serif") +
+    theme(plot.background = element_rect(fill = "white", colour = NA),
           panel.background = element_rect(fill = "white", colour = NA),
           panel.grid.minor = element_blank(),
           strip.text = element_text(face = "bold", size = 10.5),
@@ -605,14 +602,14 @@ grafico_estable <- function(etapas, titulo) {
               aes(label = paste0("n=", format(muestra_denominador, big.mark = ".", decimal.mark = ","))),
               vjust = -1, size = 3.2, colour = "grey30", show.legend = FALSE) +
     facet_wrap(~ etiqueta, nrow = 2, scales = "free_y") +
-    scale_colour_manual(values = c(Original = "#222222", `Fay-Herriot` = "#C0392B"), name = NULL) +
+    paletteer::scale_colour_paletteer_d("ggthemes::excel_Violet", name = NULL) +
     scale_x_continuous(breaks = 2021:2025, expand = expansion(mult = 0.13)) +
     scale_y_continuous(labels = function(x) paste0(x, "%"), expand = expansion(mult = c(0, .05))) +
     labs(title = titulo, x = "Año", y = "Estimación del indicador (%)",
          caption = paste0("n = registros encuestados del indicador en el cantón y el año. ",
                           "Cada recuadro tiene su propia escala.")) +
-    theme_minimal(base_size = 12) +
-    theme(plot.background = element_rect(fill = "#F8F9FB", colour = NA),
+    theme_minimal(base_size = 12, base_family = "serif") +
+    theme(plot.background = element_rect(fill = "white", colour = NA),
           panel.background = element_rect(fill = "white", colour = NA),
           panel.grid.minor = element_blank(),
           strip.text = element_text(face = "bold", size = 10.5),
@@ -649,8 +646,6 @@ etiquetas_fig <- c(
   adolescentes_nbi_sobre_total_provisional = "Adolescentes NBI / total (provisional)",
   monoparental_jefatura_aproximacion       = "Monoparentalidad (aproximación)",
   pobreza_ingresos                         = "Pobreza por ingresos")
-paleta_fig <- c("#222222", "#9E9E9E", "#1F5A80", "#4388B5", "#8FBBD9")
-names(paleta_fig) <- unname(etiquetas_fig)
 
 ## 3) Datos ----
 datos_fig <- est %>%
@@ -702,7 +697,7 @@ grafico_cv_densidad <- function(titulo, nota) {
              colour = "grey15", linewidth = .3) +
     geom_text(aes(label = etiqueta), position = position_dodge(.85),
               vjust = -.3, size = 3.2, lineheight = .9, family = "serif") +
-    scale_fill_manual(values = paleta_fig, name = NULL) +
+    paletteer::scale_fill_paletteer_d("ggthemes::excel_Violet", name = NULL) +
     scale_y_continuous(labels = function(x) paste0(x, "%"),
                        expand = expansion(mult = c(0, .02))) +
     coord_cartesian(ylim = c(0, ymax_fig)) +
@@ -710,8 +705,8 @@ grafico_cv_densidad <- function(titulo, nota) {
     labs(title = titulo,
          x = "Grupo de cantones", y = "Coeficiente de variación (CV %)",
          caption = paste0(nota, nota_extra)) +
-    theme_minimal(base_size = 13) +
-    theme(plot.background = element_rect(fill = "#F8F9FB", colour = NA),
+    theme_minimal(base_size = 13, base_family = "serif") +
+    theme(plot.background = element_rect(fill = "white", colour = NA),
           panel.background = element_rect(fill = "white", colour = NA),
           panel.grid.minor = element_blank(), panel.grid.major.x = element_blank(),
           panel.grid.major.y = element_line(colour = "grey92"),
@@ -861,7 +856,7 @@ cv30_aporte_indicador <- cv30_tramo %>% group_by(Indicador, Tramo) %>% resumir_a
 tabla_imagen <- function(d, titulo, nombre, ancho, nota = NULL) {
   d <- as.data.frame(d)
   textos <- lapply(d, \(x) if (is.numeric(x))
-    ifelse(is.na(x), "-", format(x, big.mark = " ", decimal.mark = ",", trim = TRUE,
+    ifelse(is.na(x), "-", format(x, big.mark = " ", decimal.mark = ".", trim = TRUE,
                                  scientific = FALSE, drop0trailing = TRUE)) else as.character(x))
   encabezado <- stringr::str_wrap(names(d), 12)
   largo <- mapply(\(x, e) max(nchar(x), max(nchar(strsplit(e, "
@@ -1003,11 +998,657 @@ g_cv30 <- cv30_pasos %>%
   geom_col(position = position_dodge(0.8), width = 0.7) +
   geom_text(aes(label = paste0(round(pct), "%")), position = position_dodge(0.8),
             vjust = -0.4, size = 3.2) +
-  scale_fill_manual(values = c(Original = "#8A94A6", GVF = "#D9A441", `Fay-Herriot` = "#1F5FA8")) +
+  paletteer::scale_fill_paletteer_d("ggthemes::excel_Violet") +
   labs(x = NULL, y = "% de áreas con CV mayor a 30 %", fill = NULL,
        title = "Áreas con CV mayor a 30 % en cada paso",
        subtitle = "Solo cantón-año con dato directo mayor que 0") +
-  theme_minimal() + theme(legend.position = "top")
+  theme_minimal(base_family = "serif") + theme(plot.background = element_rect(fill = "white", colour = NA), legend.position = "top")
 print(g_cv30)
 guardar_png(g_cv30, "7_cv_mayor_30_tres_pasos.png", 10, 5.5, dpi = 200)
 
+
+
+# Tabla 12. Resumen de precision de las estimaciones directas, por indicador -----
+# Una sola tabla para el capitulo 3 (seccion "Coeficiente de variacion y tamano de muestra").
+# Solo canton-anio con muestra. Muestra: registros del denominador. Grados de libertad: criterio del INEC (2025, p. 22).
+# Error estandar: mediana en puntos porcentuales y casos con error de cero.
+# CV = error / valor x 100: solo con dato mayor que 0 y error mayor que 0 (con dato 0 o error 0 no se puede interpretar).
+resumen_precision <- con_total(
+  cv30 %>% filter(grupo != "Sin muestra"),
+  \(x) summarise(x,
+    con_muestra   = n(),
+    muestra_m60   = sum(muestra_denominador < marca_muestra),
+    muestra_60    = sum(muestra_denominador >= marca_muestra),
+    gl_m9         = sum(grados_libertad < 9),
+    gl_9          = sum(grados_libertad >= 9),
+    ee_mediana    = round(median(ee_dir_pp), 2),
+    ee_cero       = sum(ee_dir_pp <= 1e-10),
+    cv_hasta_30   = sum(grupo == "Dato mayor que 0" & ee_dir_pp > 1e-10 & cv_dir_pct <= 30),
+    cv_mayor_30   = sum(grupo == "Dato mayor que 0" & ee_dir_pp > 1e-10 & cv_dir_pct > 30),
+    .groups = "drop"))
+print(resumen_precision)
+tabla_imagen(
+  resumen_precision %>%
+    transmute(Indicador,
+              `Con muestra`           = con_muestra,
+              `Muestra < 60`          = muestra_m60,
+              `Muestra 60 o más`      = muestra_60,
+              `Grados de libertad < 9`      = gl_m9,
+              `Grados de libertad 9 o más`  = gl_9,
+              `Error estándar mediano (pp)` = ee_mediana,
+              `Error estándar de cero`      = ee_cero,
+              `CV hasta 30 %`         = cv_hasta_30,
+              `CV mayor a 30 %`       = cv_mayor_30),
+  "Precisión de las estimaciones directas por indicador", "tabla_12_resumen_precision.png", 12.5,
+  paste("Cantón-año con muestra, 2021-2025. El CV solo se cuenta con dato directo y error estándar mayores que 0.",
+        "pp = puntos porcentuales."))
+
+# Tabla 13. Canton-anio sin dato directo (NA) y con dato directo de 0 %, por indicador -----
+# Sin dato: el canton-anio no tiene registros encuestados en el denominador del indicador.
+# Dato 0 %: hay muestra, pero ningun registro cumple la condicion del indicador.
+resumen_ceros_na <- con_total(cv30, \(x) summarise(x,
+  canton_anio = n(),
+  sin_dato    = sum(grupo == "Sin muestra"),
+  dato_0      = sum(grupo == "Dato directo 0 %"),
+  dato_mayor  = sum(grupo == "Dato mayor que 0"),
+  .groups = "drop"))
+print(resumen_ceros_na)
+tabla_imagen(
+  resumen_ceros_na %>%
+    transmute(Indicador,
+              `Cantón-año`                    = canton_anio,
+              `Sin dato directo (NA)`         = sin_dato,
+              `Dato directo 0 %`              = dato_0,
+              `Dato directo mayor que 0`      = dato_mayor),
+  "Cantón-año sin dato directo y con dato directo de 0 % por indicador", "tabla_13_ceros_y_na.png", 10,
+  paste("86 cantones por 5 años, 2021-2025. Sin dato directo: el cantón-año no tiene registros encuestados",
+        "para el indicador. Dato directo 0 %: hay muestra, pero ningún registro cumple la condición."))
+
+# Tabla 14. Coeficiente de variacion con el error original y con la varianza suavizada (GVF) -----
+# Solo canton-anio con dato directo mayor que 0 (con dato 0 el CV no se puede calcular).
+# Error original de cero: el CV sale 0 %, que no indica precision sino falta de variacion en la muestra.
+# Las tres ultimas columnas dicen de donde vienen los casos con CV GVF mayor a 30 %.
+cv_antes_despues <- con_total(cv30_dato %>%
+  mutate(orig = case_when(ee_dir_pp <= 1e-10 ~ "error_0",
+                          cv_dir_pct <= 30   ~ "hasta_30",
+                          TRUE               ~ "mayor_30")),
+  \(x) summarise(x,
+    casos          = n(),
+    orig_error_0   = sum(orig == "error_0"),
+    orig_hasta_30  = sum(orig == "hasta_30"),
+    orig_mayor_30  = sum(orig == "mayor_30"),
+    gvf_hasta_30   = sum(cv_gvf_pct <= 30),
+    gvf_mayor_30   = sum(cv_gvf_pct > 30),
+    de_error_0     = sum(cv_gvf_pct > 30 & orig == "error_0"),
+    de_hasta_30    = sum(cv_gvf_pct > 30 & orig == "hasta_30"),
+    de_mayor_30    = sum(cv_gvf_pct > 30 & orig == "mayor_30"),
+    .groups = "drop"))
+print(cv_antes_despues)
+tabla_imagen(
+  cv_antes_despues %>%
+    transmute(Indicador,
+              `Estimaciones`                    = casos,
+              `Original: error de cero`         = orig_error_0,
+              `Original: CV hasta 30 %`         = orig_hasta_30,
+              `Original: CV mayor a 30 %`       = orig_mayor_30,
+              `GVF: CV hasta 30 %`              = gvf_hasta_30,
+              `GVF: CV mayor a 30 %`            = gvf_mayor_30,
+              `GVF > 30 % que tenían error de cero`  = de_error_0,
+              `GVF > 30 % que tenían CV hasta 30 %`  = de_hasta_30,
+              `GVF > 30 % que ya tenían CV mayor a 30 %` = de_mayor_30),
+  "Coeficiente de variación con el error original y con la varianza suavizada (GVF)",
+  "tabla_14_cv_original_gvf.png", 13,
+  paste("Solo cantón-año con dato directo mayor que 0, 2021-2025. CV = error / valor x 100.",
+        "Error de cero: el CV original sale 0 % por falta de variación en la muestra, no por precisión."))
+
+# Tabla 15. Efecto de diseno y error estandar antes y despues del suavizado (GVF) -----
+# El efecto de diseno y los cantones-anio de referencia (areas ancla) se leen de la Tabla 6 de resultados_fay_herriot.xlsx.
+# Los errores se cuentan sobre todos los canton-anio con muestra, con el error original y con el suavizado.
+ruta_resultados <- file.path(carpeta_excel, "resultados_fay_herriot.xlsx")   # DATAS_PROCESADAS
+stopifnot(file.exists(ruta_resultados))
+hoja_resultados <- read_excel(ruta_resultados, col_names = FALSE, .name_repair = "minimal")
+fila_tabla6 <- grep("^Tabla 6", hoja_resultados[[1]])
+nombre_corto <- c("Inasistencia de 12 a 17 años" = "Inasistencia", "Desempleo" = "Desempleo",
+                  "Pobreza por ingresos" = "Pobreza", "NBI adolescente" = "NBI adolescente",
+                  "Hogares monoparentales con menores" = "Monoparentalidad")
+efecto_diseno <- hoja_resultados[fila_tabla6 + 2:6, 1:4] %>%
+  setNames(c("nombre", "con_valor", "referencia", "deff")) %>%
+  transmute(Indicador = unname(nombre_corto[nombre]), referencia = as.numeric(referencia),
+            deff = as.numeric(deff))
+stopifnot(!anyNA(efecto_diseno$Indicador), nrow(efecto_diseno) == 5)
+gvf_resumen <- cv30 %>%
+  filter(grupo != "Sin muestra") %>%
+  group_by(Indicador) %>%
+  summarise(con_muestra = n(), error_cero = sum(ee_dir_pp <= 1e-10),
+            ee_orig = median(ee_dir_pp), ee_gvf = median(ee_gvf_pp), .groups = "drop") %>%
+  left_join(efecto_diseno, by = "Indicador")
+gvf_total <- cv30 %>% filter(grupo != "Sin muestra") %>%
+  summarise(Indicador = "TOTAL", con_muestra = n(), error_cero = sum(ee_dir_pp <= 1e-10),
+            ee_orig = median(ee_dir_pp), ee_gvf = median(ee_gvf_pp)) %>%
+  mutate(referencia = sum(efecto_diseno$referencia), deff = NA_real_)
+tabla_gvf <- bind_rows(gvf_resumen, gvf_total)
+print(tabla_gvf)
+tabla_imagen(
+  tabla_gvf %>%
+    transmute(Indicador,
+              `Estimaciones con muestra`       = con_muestra,
+              `Cantones-año de referencia`     = referencia,
+              `Efecto de diseño`               = ifelse(is.na(deff), "-", formatC(deff, format = "f", digits = 2)),
+              `Errores originales de cero`     = error_cero,
+              `Error mediano original (pp)`    = formatC(ee_orig, format = "f", digits = 2),
+              `Error mediano suavizado (pp)`   = formatC(ee_gvf, format = "f", digits = 2)),
+  "Efecto de diseño y error estándar antes y después del suavizado",
+  "tabla_15_efecto_diseno_error.png", 11,
+  paste("Cantón-año con muestra, 2021-2025. Errores: medianas en puntos porcentuales (pp).",
+        "Cantones-año de referencia: nueve o más grados de libertad, más de una UPM en cada estrato y error mayor que 0;",
+        "con ellos se calcula el efecto de diseño de cada indicador."))
+
+# Tabla 16. Modelo con todas las variables candidatas, por indicador -----
+# Se lee de la Tabla 9 de resultados_fay_herriot.xlsx: signo esperado, coeficiente, signo obtenido, valor p y VIF de cada candidata.
+fila_tabla9 <- grep("^Tabla 9", hoja_resultados[[1]])
+stopifnot(length(fila_tabla9) == 1)
+encabezado9 <- unlist(hoja_resultados[fila_tabla9 + 1, ])
+filas9 <- hoja_resultados[(fila_tabla9 + 2):nrow(hoja_resultados), ]
+fin9 <- which(is.na(filas9[[1]]))[1]
+filas9 <- filas9[seq_len(if (is.na(fin9)) nrow(filas9) else fin9 - 1), !is.na(encabezado9)]
+names(filas9) <- encabezado9[!is.na(encabezado9)]
+candidatas <- filas9 %>%
+  mutate(Coeficiente = as.numeric(Coeficiente), `Valor p` = as.numeric(`Valor p`),
+         VIF = as.numeric(VIF))
+stopifnot(nrow(candidatas) > 0, !anyNA(candidatas$`Valor p`))
+print(candidatas)
+tabla_imagen(
+  candidatas %>%
+    transmute(Indicador, `Variable candidata`, `Signo esperado`,
+              `Coeficiente (pp)` = formatC(Coeficiente, format = "f", digits = 3),
+              `Signo obtenido`,
+              `Valor p` = ifelse(`Valor p` < 0.001, "<0.001", formatC(`Valor p`, format = "f", digits = 3)),
+              VIF = ifelse(is.na(VIF), "-", formatC(VIF, format = "f", digits = 2))),
+  "Modelo con todas las variables candidatas, por indicador", "tabla_16_seleccion_variables.png", 13,
+  paste("Coeficiente: puntos porcentuales del indicador por cada punto porcentual de la variable.",
+        "Valores del modelo ajustado con todas las candidatas de cada indicador.",
+        "VIF = factor de inflación de la varianza."))
+
+# Tabla 17. Coeficientes del modelo de Fay-Herriot por indicador -----
+# Se lee de resultados_fay_herriot.xlsx: coeficiente y valor p de la Tabla 4 (sin la constante),
+# varianza del efecto del area de la Tabla 2 y peso mediano de la encuesta de la Tabla 3.
+leer_tabla_resultados <- function(numero) {
+  fila <- grep(paste0("^Tabla ", numero, "[.]"), hoja_resultados[[1]])
+  stopifnot(length(fila) == 1)
+  encabezado <- unlist(hoja_resultados[fila + 1, ])
+  filas <- hoja_resultados[(fila + 2):nrow(hoja_resultados), ]
+  fin <- which(is.na(filas[[1]]))[1]
+  filas <- filas[seq_len(if (is.na(fin)) nrow(filas) else fin - 1), !is.na(encabezado)]
+  names(filas) <- encabezado[!is.na(encabezado)]
+  filas
+}
+nombre_indicador <- c("Inasistencia de 12 a 17 años" = "Inasistencia educativa", "Desempleo" = "Desempleo",
+                      "Pobreza por ingresos" = "Pobreza por ingresos", "NBI adolescente" = "NBI adolescente",
+                      "Hogares monoparentales con menores" = "Hogares monoparentales")
+nombre_auxiliar <- c(abandono_escolar = "Abandono escolar", bdh_general = "BDH general",
+                     bdh_variable = "BDH variable", salario_basico = "Salario básico",
+                     poblacion_urbana = "Población urbana", nacidos_sin_pareja = "Nacidos sin pareja")
+varianza_area <- leer_tabla_resultados(2) %>%
+  transmute(Indicador, s2u = as.numeric(`σ²_u, varianza entre áreas (pp²)`))
+peso_mediano <- leer_tabla_resultados(3) %>% transmute(Indicador, peso = as.numeric(Mediana))
+coeficientes_final <- leer_tabla_resultados(4) %>%
+  filter(Término != "(constante)") %>%
+  transmute(Indicador, Término, beta = as.numeric(beta), pvalue = as.numeric(pvalue)) %>%
+  left_join(varianza_area, by = "Indicador") %>%
+  left_join(peso_mediano, by = "Indicador") %>%
+  group_by(Indicador) %>% mutate(primera = row_number() == 1) %>% ungroup()
+stopifnot(nrow(coeficientes_final) > 0, !anyNA(coeficientes_final$beta),
+          all(coeficientes_final$Indicador %in% names(nombre_indicador)),
+          all(coeficientes_final$Término %in% names(nombre_auxiliar)))
+print(coeficientes_final)
+tabla_imagen(
+  coeficientes_final %>%
+    transmute(Indicador = ifelse(primera, unname(nombre_indicador[Indicador]), ""),
+              `Variable auxiliar` = unname(nombre_auxiliar[Término]),
+              Coeficiente = formatC(beta, format = "f", digits = 2),
+              `Valor p` = ifelse(pvalue < 0.001, "< 0.001", formatC(pvalue, format = "f", digits = 3)),
+              `Varianza del efecto del área (pp²)` = ifelse(primera, formatC(s2u, format = "f", digits = 2), ""),
+              `Peso mediano de la encuesta` = ifelse(primera, formatC(peso, format = "f", digits = 2), "")),
+  "Coeficientes del modelo de Fay-Herriot por indicador", "tabla_17_coeficientes_modelo_final.png", 11,
+  paste("Coeficientes en puntos porcentuales del indicador por cada punto porcentual de la variable.",
+        "pp = puntos porcentuales. BDH = Bono de Desarrollo Humano."))
+
+# Tabla 18. Aporte de las variables auxiliares y factor de inflacion de la varianza -----
+# Se lee de la Tabla 10 de resultados_fay_herriot.xlsx. Dentro de cada indicador, las variables van de mayor a menor aporte.
+nombre_auxiliar_corto <- c("Abandono escolar" = "Abandono escolar", "BDH general" = "BDH general",
+                           "BDH con componente variable" = "BDH variable", "Salario básico" = "Salario básico",
+                           "Población urbana" = "Población urbana", "Nacidos de madres sin pareja" = "Nacidos sin pareja")
+aporte_final <- leer_tabla_resultados(10) %>%
+  transmute(Indicador, variable = `Variable auxiliar`, aporte = as.numeric(`Aporte (%)`),
+            total = as.numeric(`Total explicado (%)`), vif = as.numeric(VIF)) %>%
+  mutate(orden = match(Indicador, names(nombre_indicador))) %>%
+  arrange(orden, desc(aporte)) %>%
+  group_by(Indicador) %>% mutate(primera = row_number() == 1) %>% ungroup()
+stopifnot(nrow(aporte_final) > 0, !anyNA(aporte_final$orden), !anyNA(aporte_final$aporte),
+          all(aporte_final$variable %in% names(nombre_auxiliar_corto)))
+print(aporte_final)
+tabla_imagen(
+  aporte_final %>%
+    transmute(Indicador = ifelse(primera, unname(nombre_indicador[Indicador]), ""),
+              `Variable auxiliar` = unname(nombre_auxiliar_corto[variable]),
+              `Aporte (%)` = formatC(aporte, format = "f", digits = 1),
+              `Total explicado (%)` = ifelse(primera, formatC(total, format = "f", digits = 1), ""),
+              `Factor de inflación de la varianza` = ifelse(is.na(vif), "—", formatC(vif, format = "f", digits = 2))),
+  "Aporte de las variables auxiliares y factor de inflación de la varianza", "tabla_18_aporte_variables.png", 11,
+  "El factor de inflación de la varianza no se calcula en los modelos con una sola variable.")
+
+# ==============================================================================
+# PESO DE LA ENCUESTA Y ERROR ANTES Y DESPUES DEL FAY-HERRIOT -----
+# ==============================================================================
+# Mismo estilo que los graficos del CV (paleta, cajas y puntos de la seccion anterior).
+tema_cajas <- theme_minimal(base_size = 13, base_family = "serif") +
+  theme(plot.background = element_rect(fill = "white", colour = NA),
+        panel.background = element_rect(fill = "white", colour = NA),
+        panel.grid.minor = element_blank(), panel.grid.major.x = element_blank(),
+        panel.grid.major.y = element_line(colour = "grey92"),
+        axis.line = element_line(colour = "grey20"),
+        plot.title = element_text(family = "serif", face = "bold", size = 21),
+        plot.title.position = "plot",
+        plot.caption = element_text(hjust = 0, size = 9.5, lineheight = 1.4, colour = "grey20"),
+        plot.caption.position = "plot",
+        plot.margin = margin(15, 25, 10, 25), legend.position = "bottom")
+cajas_por_grupo <- function(datos, eje_x, eje_y) {
+  ggplot(datos, aes(grupo, valor, fill = ind7)) +
+    geom_point(aes(colour = ind7), position = position_jitterdodge(jitter.width = .15, dodge.width = .8),
+               size = 1, alpha = .6, show.legend = FALSE) +
+    geom_boxplot(position = position_dodge(.8), width = .7, linewidth = .4, outlier.shape = NA) +
+    paletteer::scale_fill_paletteer_d("ggthemes::excel_Violet", name = NULL) +
+    paletteer::scale_colour_paletteer_d("ggthemes::excel_Violet", guide = "none") +
+    guides(fill = guide_legend(nrow = 2, byrow = TRUE)) +
+    labs(x = eje_x, y = eje_y) + tema_cajas
+}
+
+## Peso de la encuesta segun el tamano de muestra ----
+# Solo cantón-año con muestra; los que no tienen muestra tienen peso 0.
+d_peso <- est %>%
+  filter(indicador %in% orden_g7, !is.na(theta_dir_pct), muestra_denominador > 0) %>%
+  mutate(ind7 = factor(unname(etiquetas_g7[indicador]), levels = unname(etiquetas_g7[orden_g7])),
+         grupo = factor(ifelse(muestra_denominador >= marca_muestra, "60 o más", "Menos de 60"),
+                        levels = c("Menos de 60", "60 o más")),
+         valor = gamma_d)
+print(d_peso %>% group_by(ind7, grupo) %>%
+        summarise(casos = n(), peso_mediano = median(valor), .groups = "drop"), n = Inf)
+g_peso <- cajas_por_grupo(d_peso, "Tamaño de la muestra (registros)", "Peso de la encuesta (γ)") +
+  scale_y_continuous(breaks = seq(0, 1, .2), limits = c(0, 1), expand = expansion(mult = c(0, .03))) +
+  labs(title = "Peso de la encuesta en la estimación final, según el tamaño de muestra",
+       caption = paste0("Cada punto es un cantón-año con muestra. Peso = σ²u ÷ (σ²u + ψ); 1 = solo la encuesta, 0 = solo las variables auxiliares.\n",
+                        "La línea de la caja es la mediana. Los cantones-año sin muestra tienen peso 0 y no se dibujan."))
+guardar_png(g_peso, "8_peso_encuesta_muestra.png", 11, 6.2, dpi = 200)
+
+## Error antes y despues del Fay-Herriot ----
+# Antes: error con la varianza suavizada (GVF), solo con muestra. Despues: raiz del ECM del Fay-Herriot.
+d_error <- bind_rows(
+  est %>% filter(indicador %in% orden_g7, !is.na(theta_dir_pct), muestra_denominador > 0) %>%
+    transmute(indicador, grupo = "Con muestra:\nantes (varianza suavizada)", valor = ee_gvf_pp),
+  est %>% filter(indicador %in% orden_g7, !is.na(theta_dir_pct), muestra_denominador > 0) %>%
+    transmute(indicador, grupo = "Con muestra:\ndespués (Fay-Herriot)", valor = rmse_fh_pp),
+  est %>% filter(indicador %in% orden_g7, is.na(theta_dir_pct) | muestra_denominador == 0) %>%
+    transmute(indicador, grupo = "Sin muestra:\ndespués (solo sintética)", valor = rmse_fh_pp)) %>%
+  mutate(ind7 = factor(unname(etiquetas_g7[indicador]), levels = unname(etiquetas_g7[orden_g7])),
+         grupo = factor(grupo, levels = c("Con muestra:\nantes (varianza suavizada)",
+                                          "Con muestra:\ndespués (Fay-Herriot)",
+                                          "Sin muestra:\ndespués (solo sintética)")))
+stopifnot(!anyNA(d_error$valor))
+resumen_error <- d_error %>% group_by(ind7, grupo) %>%
+  summarise(casos = n(), error_mediano = median(valor), .groups = "drop")
+print(resumen_error, n = Inf)
+limite_error <- 20
+n_fuera_error <- sum(d_error$valor > limite_error)
+g_error <- cajas_por_grupo(d_error, NULL, "Error estándar (pp)") +
+  scale_y_continuous(breaks = seq(0, limite_error, 5), expand = expansion(mult = c(0, .03))) +
+  coord_cartesian(ylim = c(0, limite_error)) +
+  labs(title = "Error estándar antes y después del modelo de Fay-Herriot, por indicador",
+       caption = paste0("Cada punto es un cantón-año. Antes: error con la varianza suavizada; después: raíz del error cuadrático medio del Fay-Herriot.\n",
+                        "La línea de la caja es la mediana. La escala se recorta en ", limite_error, " pp; ", n_fuera_error,
+                        " cantón-año quedan fuera del dibujo, pero cuentan en las cajas. pp = puntos porcentuales."))
+guardar_png(g_error, "9_error_antes_despues_fay_herriot.png", 11, 6.2, dpi = 200)
+
+# ==============================================================================
+# GRAFICOS QUE ACOMPANAN A LAS TABLAS DEL CAPITULO -----
+# ==============================================================================
+nombre_largo_ind <- c(Inasistencia = "Inasistencia educativa", Desempleo = "Desempleo",
+                      Pobreza = "Pobreza por ingresos", `NBI adolescente` = "NBI adolescente",
+                      Monoparentalidad = "Hogares monoparentales")
+orden_ind <- unname(nombre_largo_ind)
+tema_barras <- tema_cajas + theme(panel.grid.major.x = element_blank(), legend.title = element_blank())
+
+## Clasificacion de las estimaciones directas (acompana a la tabla_2) ----
+clases <- c("Confiable, CV hasta 30%", "Confiable, CV mayor a 30%", "No confiable, CV hasta 30%",
+            "No confiable, CV mayor a 30%", "Valor de 0%", "Sin muestra")
+clasificacion_largo <- cv30_original %>%
+  filter(Indicador != "TOTAL") %>%
+  transmute(Indicador = factor(unname(nombre_largo_ind[Indicador]), levels = rev(orden_ind)),
+            c1 = confiable_cv_hasta_30, c2 = confiable_cv_mayor_30, c3 = no_confiable_cv_hasta_30,
+            c4 = no_confiable_cv_mayor_30, c5 = dato_0, c6 = sin_muestra) %>%
+  pivot_longer(-Indicador, names_to = "Clase", values_to = "casos") %>%
+  mutate(Clase = factor(clases[as.integer(sub("c", "", Clase))], levels = clases),
+         color_texto = texto_contraste(length(clases))[as.integer(Clase)])
+stopifnot(nrow(clasificacion_largo) == 30, !anyNA(clasificacion_largo$Indicador))
+g_clasificacion <- ggplot(clasificacion_largo, aes(casos, Indicador, fill = Clase)) +
+  geom_col(width = .7, colour = "grey15", linewidth = .2, position = position_stack(reverse = TRUE)) +
+  geom_text(aes(label = ifelse(casos >= 20, casos, ""), colour = color_texto, group = Clase),
+            position = position_stack(vjust = .5, reverse = TRUE), size = 3.3, show.legend = FALSE) +
+  scale_colour_identity() +
+  paletteer::scale_fill_paletteer_d("ggthemes::excel_Violet") +
+  scale_x_continuous(breaks = seq(0, 450, 50), expand = expansion(mult = c(0, .02))) +
+  guides(fill = guide_legend(nrow = 2, byrow = TRUE)) +
+  labs(title = "Clasificación de las estimaciones directas por indicador", x = "Cantones-año (430 por indicador)", y = NULL,
+       caption = "Confiable: muestra de 60 o más registros, 9 o más grados de libertad y error mayor que 0. CV = coeficiente de variación.") +
+  tema_barras + theme(panel.grid.major.x = element_line(colour = "grey92"), panel.grid.major.y = element_blank())
+guardar_png(g_clasificacion, "10_clasificacion_estimaciones_directas.png", 11, 5.5, dpi = 200)
+
+## Criterios que incumplen las estimaciones directas (acompana a la tabla_4) ----
+criterios <- c("Error estándar de cero", "Menos de 60 observaciones", "Menos de 9 grados de libertad",
+               "Menos de 60 observaciones y de 9 grados de libertad")
+incumple_largo <- cv30_incumple %>%
+  transmute(cv = ifelse(cv_original == "CV hasta 30 %", "CV original hasta 30%", "CV original mayor a 30%"),
+            k1 = con_error_0, k2 = con_muestra_menor_60, k3 = con_gl_menor_9, k4 = con_muestra_y_gl) %>%
+  pivot_longer(-cv, names_to = "Criterio", values_to = "casos") %>%
+  mutate(Criterio = factor(str_wrap(criterios[as.integer(sub("k", "", Criterio))], 24), levels = str_wrap(criterios, 24)))
+stopifnot(nrow(incumple_largo) == 8)
+g_incumple <- ggplot(incumple_largo, aes(Criterio, casos, fill = cv)) +
+  geom_col(position = position_dodge(.8), width = .7, colour = "grey15", linewidth = .2) +
+  geom_text(aes(label = casos), position = position_dodge(.8), vjust = -.4, size = 3.6) +
+  paletteer::scale_fill_paletteer_d("ggthemes::excel_Violet") +
+  scale_y_continuous(expand = expansion(mult = c(0, .08))) +
+  labs(title = "Estimaciones directas que incumplen cada criterio, según su CV original", x = NULL, y = "Estimaciones",
+       caption = "Solo estimaciones con valor directo mayor que 0. Una estimación puede incumplir varios criterios.") +
+  tema_barras
+guardar_png(g_incumple, "11_criterios_incumplidos.png", 11, 5.5, dpi = 200)
+
+## Error estandar antes y despues del suavizado (acompana a la tabla_15) ----
+error_suavizado_largo <- tabla_gvf %>%
+  filter(Indicador != "TOTAL") %>%
+  transmute(Indicador = factor(unname(c(Inasistencia = "Inasistencia educativa", Desempleo = "Desempleo",
+                                        Pobreza = "Pobreza por ingresos", `NBI adolescente` = "NBI adolescente",
+                                        Monoparentalidad = "Hogares monoparentales")[Indicador]), levels = orden_ind),
+            deff, original = ee_orig, suavizado = ee_gvf) %>%
+  pivot_longer(c(original, suavizado), names_to = "Error", values_to = "pp") %>%
+  mutate(Error = ifelse(Error == "original", "Error mediano original", "Error mediano suavizado"))
+stopifnot(nrow(error_suavizado_largo) == 10, !anyNA(error_suavizado_largo$Indicador))
+g_error_suavizado <- ggplot(error_suavizado_largo, aes(Indicador, pp, fill = Error)) +
+  geom_col(position = position_dodge(.8), width = .7, colour = "grey15", linewidth = .2) +
+  geom_text(aes(label = formatC(pp, format = "f", digits = 2)), position = position_dodge(.8), vjust = -.4, size = 3.6) +
+  geom_text(data = distinct(error_suavizado_largo, Indicador, deff),
+            aes(Indicador, 0, label = paste0("Efecto de diseño: ", formatC(deff, format = "f", digits = 2))),
+            inherit.aes = FALSE, vjust = 1.8, size = 3.3, colour = "grey25") +
+  paletteer::scale_fill_paletteer_d("ggthemes::excel_Violet") +
+  scale_y_continuous(expand = expansion(mult = c(.12, .08))) +
+  labs(title = "Error estándar mediano antes y después del suavizado, por indicador", x = NULL, y = "Error estándar mediano (pp)",
+       caption = "Cantones-año con muestra, 2021-2025. pp = puntos porcentuales.") +
+  tema_barras
+guardar_png(g_error_suavizado, "12_error_original_suavizado.png", 11, 5.5, dpi = 200)
+
+## Aporte de las variables auxiliares (acompana a la tabla_18) ----
+aporte_largo <- aporte_final %>%
+  transmute(Indicador = factor(unname(nombre_indicador[Indicador]), levels = rev(orden_ind)),
+            Variable = unname(nombre_auxiliar_corto[variable]), aporte, total)
+g_aporte <- ggplot(aporte_largo, aes(aporte, Indicador, fill = Variable)) +
+  geom_col(width = .65, colour = "grey15", linewidth = .2) +
+  geom_text(aes(label = formatC(aporte, format = "f", digits = 1), group = Variable,
+                colour = texto_contraste(n_distinct(Variable))[match(Variable, sort(unique(Variable)))]),
+            position = position_stack(vjust = .5), size = 3.5) +
+  scale_colour_identity() +
+  geom_text(data = distinct(aporte_largo, Indicador, total),
+            aes(total, Indicador, label = paste0(formatC(total, format = "f", digits = 1), "%")),
+            inherit.aes = FALSE, hjust = -.2, size = 3.8, fontface = "bold") +
+  paletteer::scale_fill_paletteer_d("ggthemes::excel_Violet") +
+  scale_x_continuous(limits = c(0, 100), breaks = seq(0, 100, 20), labels = \(x) paste0(x, "%"),
+                     expand = expansion(mult = c(0, .02))) +
+  guides(fill = guide_legend(nrow = 2, byrow = TRUE)) +
+  labs(title = "Aporte de las variables auxiliares, por indicador",
+       x = "Diferencias entre cantones que explica cada variable (%)", y = NULL,
+       caption = "La cifra al final de cada barra es el total que explica el modelo.") +
+  tema_barras + theme(panel.grid.major.x = element_line(colour = "grey92"), panel.grid.major.y = element_blank())
+guardar_png(g_aporte, "13_aporte_variables.png", 11, 5.5, dpi = 200)
+
+## Criterio de informacion de Akaike (acompana a la Tabla N del borrador) ----
+aic <- leer_tabla_resultados(5) %>%
+  transmute(Indicador = factor(unname(nombre_indicador[Indicador]), levels = orden_ind),
+            sin = as.numeric(`AIC sin auxiliares`), con = as.numeric(`AIC con seleccionadas`),
+            diferencia = as.numeric(`Diferencia AIC (con − sin)`)) %>%
+  arrange(Indicador)
+stopifnot(nrow(aic) == 5, !anyNA(aic$diferencia), !anyNA(aic$Indicador))
+print(aic)
+g_aic <- ggplot(aic, aes(Indicador, diferencia, fill = Indicador)) +
+  geom_col(width = .6, colour = "grey15", linewidth = .2, show.legend = FALSE) +
+  paletteer::scale_fill_paletteer_d("ggthemes::excel_Violet") +
+  geom_hline(yintercept = 0, colour = "grey20") +
+  geom_text(aes(label = formatC(diferencia, format = "f", digits = 1)), vjust = 1.4, size = 3.8) +
+  scale_y_continuous(expand = expansion(mult = c(.1, .05))) +
+  labs(title = "Diferencia del AIC al incluir las variables auxiliares, por indicador", x = NULL,
+       y = "AIC con variables − AIC sin variables",
+       caption = "Un valor negativo indica que el modelo con variables auxiliares ajusta mejor; solo se comparan modelos del mismo indicador.") +
+  tema_barras
+guardar_png(g_aic, "14_aic_diferencia.png", 11, 5.5, dpi = 200)
+
+## Canton-anio sin dato, con dato de 0 % y con dato mayor que 0 (acompana a la tabla_13) ----
+ceros_largo <- resumen_ceros_na %>%
+  filter(Indicador != "TOTAL") %>%
+  transmute(Indicador = factor(unname(nombre_largo_ind[Indicador]), levels = rev(orden_ind)),
+            mayor = dato_mayor, cero = dato_0, na = sin_dato) %>%
+  pivot_longer(-Indicador, names_to = "Grupo", values_to = "casos") %>%
+  mutate(Grupo = factor(c(mayor = "Dato directo mayor que 0", cero = "Dato directo de 0%", na = "Sin dato directo")[Grupo],
+                        levels = c("Dato directo mayor que 0", "Dato directo de 0%", "Sin dato directo")),
+         color_texto = texto_contraste(nlevels(Grupo))[as.integer(Grupo)])
+stopifnot(nrow(ceros_largo) == 15, !anyNA(ceros_largo$Indicador), !anyNA(ceros_largo$Grupo))
+g_ceros <- ggplot(ceros_largo, aes(casos, Indicador, fill = Grupo)) +
+  geom_col(width = .7, colour = "grey15", linewidth = .2, position = position_stack(reverse = TRUE)) +
+  geom_text(aes(label = ifelse(casos >= 10, casos, ""), colour = color_texto, group = Grupo),
+            position = position_stack(vjust = .5, reverse = TRUE), size = 3.6, show.legend = FALSE) +
+  scale_colour_identity() +
+  paletteer::scale_fill_paletteer_d("ggthemes::excel_Violet") +
+  scale_x_continuous(breaks = seq(0, 450, 50), expand = expansion(mult = c(0, .02))) +
+  labs(title = "Cantones-año sin dato directo y con dato directo de 0%, por indicador", x = "Cantones-año (430 por indicador)", y = NULL,
+       caption = paste("86 cantones por 5 años, 2021-2025. Pobreza por ingresos tiene 3 cantones-año con dato de 0%. Sin dato directo: el cantón-año no tiene registros encuestados para el indicador.",
+                       "\nDato directo de 0%: hay muestra, pero ningún registro cumple la condición.")) +
+  tema_barras + theme(panel.grid.major.x = element_line(colour = "grey92"), panel.grid.major.y = element_blank())
+guardar_png(g_ceros, "15_sin_dato_y_ceros.png", 11, 5, dpi = 200)
+
+## Modelo con todas las candidatas: valor p de cada variable (acompana a la tabla_16) ----
+# Escala logaritmica del valor p; la linea marca 0.05. El color indica si el signo obtenido es el esperado.
+candidatas_graf <- candidatas %>%
+  mutate(Indicador = factor(unname(nombre_indicador[Indicador]), levels = orden_ind),
+         variable = unname(c(nombre_auxiliar_corto, `Empleo formal` = "Empleo formal",
+                             `Matrícula particular` = "Matrícula particular")[`Variable candidata`]),
+         p_graf = pmax(`Valor p`, 1e-6),
+         Signo = ifelse(`Signo esperado` == `Signo obtenido`, "Signo esperado", "Signo contrario al esperado"),
+         etiqueta = paste0("p ", ifelse(`Valor p` < 0.001, "< 0.001", paste("=", formatC(`Valor p`, format = "f", digits = 3))),
+                           "; VIF ", formatC(VIF, format = "f", digits = 2)))
+stopifnot(!anyNA(candidatas_graf$Indicador), !anyNA(candidatas_graf$variable))
+g_candidatas <- ggplot(candidatas_graf, aes(p_graf, reorder(variable, -p_graf))) +
+  geom_vline(xintercept = 0.05, linetype = "dashed", colour = "grey30") +
+  geom_segment(aes(x = 1, xend = p_graf, yend = reorder(variable, -p_graf)), colour = "grey70") +
+  geom_point(aes(colour = Signo), size = 3.5) +
+  geom_text(aes(label = etiqueta, hjust = ifelse(p_graf < 0.001, -0.08, 1.08)), vjust = -.9, size = 3, colour = "grey25") +
+  facet_wrap(~ Indicador, ncol = 1, scales = "free_y") +
+  scale_x_log10(breaks = c(1e-6, 1e-4, 0.001, 0.01, 0.05, 1), labels = c("< 0.000001", "0.0001", "0.001", "0.01", "0.05", "1")) +
+  paletteer::scale_colour_paletteer_d("ggthemes::excel_Violet", name = NULL) +
+  labs(title = "Valor p de cada variable candidata en el modelo con todas las candidatas",
+       x = "Valor p (escala logarítmica)", y = NULL,
+       caption = paste("La línea punteada marca 0.05: a su izquierda la variable es significativa. Valores p menores que 0.000001 se dibujan en ese valor.",
+                       "\nVIF = factor de inflación de la varianza.")) +
+  tema_barras + theme(strip.text = element_text(face = "bold", hjust = 0), panel.grid.major.x = element_line(colour = "grey92"))
+guardar_png(g_candidatas, "16_candidatas_valor_p.png", 11, 10, dpi = 200)
+
+## Coeficientes del modelo final con su intervalo de confianza de 95 % (acompana a la tabla_17) ----
+coef_ic <- leer_tabla_resultados(4) %>%
+  filter(Término != "(constante)") %>%
+  transmute(Indicador = factor(unname(nombre_indicador[Indicador]), levels = orden_ind),
+            variable = unname(nombre_auxiliar[Término]),
+            beta = as.numeric(beta), ee = as.numeric(std.error), p = as.numeric(pvalue)) %>%
+  mutate(inferior = beta - 1.96 * ee, superior = beta + 1.96 * ee,
+         etiqueta = paste0(formatC(beta, format = "f", digits = 2), " [", formatC(inferior, format = "f", digits = 2),
+                           "; ", formatC(superior, format = "f", digits = 2), "]"))
+stopifnot(nrow(coef_ic) == 8, !anyNA(coef_ic$ee), !anyNA(coef_ic$variable))
+print(coef_ic)
+g_coef <- ggplot(coef_ic, aes(beta, variable, colour = Indicador)) +
+  geom_vline(xintercept = 0, colour = "grey30", linetype = "dashed") +
+  geom_errorbarh(aes(xmin = inferior, xmax = superior), height = .25, linewidth = .7, show.legend = FALSE) +
+  geom_point(size = 3.2, show.legend = FALSE) +
+  paletteer::scale_colour_paletteer_d("ggthemes::excel_Violet") +
+  geom_text(aes(label = etiqueta), vjust = -1.1, size = 3.2, colour = "grey20") +
+  facet_wrap(~ Indicador, ncol = 1, scales = "free") +
+  scale_y_discrete(expand = expansion(add = .8)) +
+  labs(title = "Coeficientes del modelo de Fay-Herriot con su intervalo de confianza de 95%",
+       x = "Coeficiente (puntos porcentuales del indicador por cada punto de la variable)", y = NULL,
+       caption = paste("El punto es el coeficiente y la línea su intervalo de confianza de 95% (coeficiente ± 1.96 × error estándar).",
+                       "\nSi el intervalo no toca la línea punteada (0), la variable es significativa. Cada recuadro tiene su propia escala.")) +
+  tema_barras + theme(strip.text = element_text(face = "bold", hjust = 0), panel.grid.major.x = element_line(colour = "grey92"))
+guardar_png(g_coef, "17_coeficientes_intervalo.png", 11, 9, dpi = 200)
+
+## Precision de las estimaciones directas (acompana a la tabla_12, Tabla X2 del borrador) ----
+# Cuatro criterios en cuatro recuadros; cada barra suma los cantones-anio con muestra del indicador.
+etiqueta_ee <- resumen_precision %>% filter(Indicador != "TOTAL") %>%
+  transmute(Indicador, eje = paste0(unname(nombre_largo_ind[Indicador]), "\n(error mediano ", formatC(ee_mediana, format = "f", digits = 2), " pp)"))
+criterios_prec <- c("Tamaño de muestra", "Grados de libertad", "Error estándar", "Coeficiente de variación")
+precision_largo <- resumen_precision %>%
+  filter(Indicador != "TOTAL") %>%
+  left_join(etiqueta_ee, by = "Indicador") %>%
+  transmute(eje = factor(eje, levels = rev(etiqueta_ee$eje[match(names(nombre_largo_ind), etiqueta_ee$Indicador)])),
+            m_si = muestra_60, m_no = muestra_m60, g_si = gl_9, g_no = gl_m9,
+            e_si = con_muestra - ee_cero, e_no = ee_cero,
+            c_si = cv_hasta_30, c_no = cv_mayor_30, c_na = con_muestra - cv_hasta_30 - cv_mayor_30) %>%
+  pivot_longer(-eje, names_to = "clave", values_to = "casos") %>%
+  mutate(Criterio = factor(criterios_prec[match(substr(clave, 1, 1), c("m", "g", "e", "c"))], levels = criterios_prec),
+         Resultado = factor(c(si = "Cumple", no = "No cumple", na = "No se calcula")[sub("^._", "", clave)],
+                            levels = c("Cumple", "No cumple", "No se calcula")),
+         color_texto = texto_contraste(nlevels(Resultado))[as.integer(Resultado)])
+stopifnot(nrow(precision_largo) == 45, !anyNA(precision_largo$eje), !anyNA(precision_largo$Criterio))
+g_precision <- ggplot(precision_largo, aes(casos, eje, fill = Resultado)) +
+  geom_col(width = .7, colour = "grey15", linewidth = .2, position = position_stack(reverse = TRUE)) +
+  geom_text(aes(label = ifelse(casos >= 25, casos, ""), colour = color_texto, group = Resultado),
+            position = position_stack(vjust = .5, reverse = TRUE), size = 3.2, show.legend = FALSE) +
+  scale_colour_identity() +
+  facet_wrap(~ Criterio, ncol = 2) +
+  paletteer::scale_fill_paletteer_d("ggthemes::excel_Violet") +
+  scale_x_continuous(breaks = seq(0, 400, 100), expand = expansion(mult = c(0, .02))) +
+  labs(title = "Precisión de las estimaciones directas por indicador", x = "Cantones-año con muestra", y = NULL,
+       caption = paste("Cumple: 60 o más registros; 9 o más grados de libertad; error estándar mayor que 0; coeficiente de variación hasta 30%.",
+                       "\nEl coeficiente de variación no se calcula con valor directo o error estándar de cero. pp = puntos porcentuales.")) +
+  tema_barras + theme(strip.text = element_text(face = "bold", size = 12, hjust = 0),
+                      panel.grid.major.x = element_line(colour = "grey92"), panel.grid.major.y = element_blank())
+guardar_png(g_precision, "18_precision_estimaciones_directas.png", 12, 7.5, dpi = 200)
+
+## Registros encuestados por indicador y anio (acompana a la tabla_9, Tabla X1 del borrador) ----
+casos_graf <- casos_por_anio %>%
+  mutate(Indicador = factor(unname(nombre_largo_ind[Indicador]), levels = orden_ind))
+stopifnot(!anyNA(casos_graf$Indicador))
+g_casos <- ggplot(casos_graf, aes(anio, casos, colour = Indicador)) +
+  geom_line(linewidth = .9, show.legend = FALSE) +
+  geom_point(size = 2.5, show.legend = FALSE) +
+  paletteer::scale_colour_paletteer_d("ggthemes::excel_Violet") +
+  geom_text(aes(label = format(casos, big.mark = " ")), vjust = -1, size = 3.1, colour = "grey15", show.legend = FALSE) +
+  facet_wrap(~ Indicador, ncol = 3, scales = "free_y") +
+  scale_y_continuous(labels = \(x) format(x, big.mark = " ", scientific = FALSE), expand = expansion(mult = c(.1, .2))) +
+  scale_x_continuous(breaks = 2021:2025, expand = expansion(add = .4)) +
+  labs(title = "Registros de la ENEMDU por indicador y año en los cantones de la Costa", x = NULL, y = "Registros encuestados",
+       caption = "Registros sin factores de expansión. Cada recuadro tiene su propia escala. No se suman entre años, porque la ENEMDU repite hogares.") +
+  tema_barras + theme(strip.text = element_text(face = "bold", size = 12, hjust = 0))
+guardar_png(g_casos, "19_registros_por_anio.png", 12, 6.5, dpi = 200)
+
+## Cantones con muestra por indicador y anio (acompana a la tabla_10, Tabla B del borrador) ----
+g_cantones <- casos_graf %>%
+  ggplot(aes(anio, cantones, colour = Indicador)) +
+  geom_hline(yintercept = 86, linetype = "dashed", colour = "grey40") +
+  geom_line(linewidth = .9, position = position_dodge(.15)) +
+  geom_point(size = 2.8, position = position_dodge(.15)) +
+  annotate("text", x = min(casos_graf$anio), y = 86, label = "86 cantones", vjust = -.6, hjust = 0, size = 3.3, colour = "grey30") +
+  paletteer::scale_colour_paletteer_d("ggthemes::excel_Violet", name = NULL) +
+  scale_y_continuous(limits = c(75, 87.5), breaks = 75:86) +
+  guides(colour = guide_legend(nrow = 2, byrow = TRUE)) +
+  labs(title = "Cantones con muestra por indicador y año", x = NULL, y = "Cantones con muestra (de 86)",
+       caption = "Las líneas se separan un poco para que no se tapen; los indicadores que coinciden tienen el mismo número de cantones.") +
+  tema_barras
+guardar_png(g_cantones, "20_cantones_con_muestra.png", 11, 5.5, dpi = 200)
+
+## Registros de la ENEMDU: que se cuenta en cada indicador (version grafica de la tabla_9) ----
+# Una barra por indicador con el promedio anual de registros 2021-2025; el texto dice que se cuenta y el rango de los cinco anios.
+que_se_cuenta <- casos_por_anio %>%
+  group_by(Indicador) %>%
+  summarise(promedio = mean(casos), minimo = min(casos), maximo = max(casos), .groups = "drop") %>%
+  mutate(nombre = unname(nombre_largo_ind[Indicador]),
+         unidad = unname(unidad_indicador[Indicador]),
+         eje = factor(paste0(nombre, "\n", unidad), levels = paste0(nombre, "\n", unidad)[order(promedio)]),
+         rango = paste0(trimws(format(minimo, big.mark = " ")), " a ", trimws(format(maximo, big.mark = " ")), " por año"))
+stopifnot(nrow(que_se_cuenta) == 5, !anyNA(que_se_cuenta$nombre), !anyNA(que_se_cuenta$unidad))
+print(que_se_cuenta)
+g_que_cuenta <- ggplot(que_se_cuenta, aes(promedio, eje, fill = eje)) +
+  geom_col(width = .6, show.legend = FALSE) +
+  paletteer::scale_fill_paletteer_d("ggthemes::excel_Violet") +
+  geom_text(aes(label = rango), hjust = -.05, size = 4, colour = "grey15") +
+  scale_x_continuous(labels = \(x) format(x, big.mark = " ", scientific = FALSE),
+                     expand = expansion(mult = c(0, .42))) +
+  labs(title = "Qué se cuenta en cada indicador y cuántos registros tiene", x = "Registros encuestados por año (promedio 2021-2025)", y = NULL,
+       caption = paste("Registros de la ENEMDU en los 86 cantones de la Costa, sin factores de expansión. Debajo de cada indicador se indica qué se cuenta;",
+                       "\nal final de la barra, el menor y el mayor número de registros de los cinco años.")) +
+  tema_barras + theme(axis.text.y = element_text(size = 11, lineheight = 1.1, colour = "grey15"),
+                      panel.grid.major.x = element_line(colour = "grey92"), panel.grid.major.y = element_blank())
+guardar_png(g_que_cuenta, "21_que_se_cuenta_registros.png", 11, 5.5, dpi = 200)
+
+## Registros por canton-anio: como se reparte la muestra entre los cantones ----
+# Cada punto es un canton-anio con muestra; escala logaritmica porque Guayaquil tiene miles de registros y otros cantones muy pocos.
+registros_canton <- cv30 %>%
+  filter(grupo != "Sin muestra", muestra_denominador > 0) %>%
+  mutate(Indicador = factor(unname(nombre_largo_ind[Indicador]), levels = orden_ind))
+resumen_registros_canton <- registros_canton %>%
+  group_by(Indicador) %>%
+  summarise(cantones_anio = n(), mediana = median(muestra_denominador), minimo = min(muestra_denominador),
+            maximo = max(muestra_denominador), menos_60 = sum(muestra_denominador < marca_muestra), .groups = "drop") %>%
+  mutate(pct_menos_60 = round(100 * menos_60 / cantones_anio, 1),
+         eje = paste0(Indicador, "\nmediana ", round(mediana), "; menos de 60: ", menos_60, " de ", cantones_anio))
+print(resumen_registros_canton)
+registros_canton <- registros_canton %>%
+  left_join(select(resumen_registros_canton, Indicador, eje), by = "Indicador") %>%
+  mutate(eje = factor(eje, levels = rev(resumen_registros_canton$eje[match(orden_ind, resumen_registros_canton$Indicador)])))
+g_reparto <- ggplot(registros_canton, aes(muestra_denominador, eje)) +
+  geom_vline(xintercept = marca_muestra, linetype = "dashed", colour = color_ref) +
+  geom_jitter(aes(colour = eje), height = .18, width = 0, size = 1, alpha = .6, show.legend = FALSE) +
+  paletteer::scale_colour_paletteer_d("ggthemes::excel_Violet") +
+  geom_boxplot(width = .5, outlier.shape = NA, fill = NA, linewidth = .6) +
+  annotate("text", x = marca_muestra, y = 5.45, label = "60 registros", hjust = -.08, size = 3.4, colour = color_ref) +
+  scale_x_log10(breaks = c(1, 10, 60, 100, 1000, 10000), labels = \(x) format(x, big.mark = " ", scientific = FALSE)) +
+  labs(title = "Cómo se reparten los registros entre los cantones", x = "Registros del cantón-año (escala logarítmica)", y = NULL,
+       caption = paste("Cada punto es un cantón-año con muestra, 2021-2025. La caja va del primer al tercer cuartil y la línea es la mediana.",
+                       "\nLa línea punteada marca 60 registros, umbral del INEC para una estimación confiable. Junto a cada indicador: mediana de registros y cantones-año con menos de 60.")) +
+  tema_barras + theme(axis.text.y = element_text(size = 11, colour = "grey15"),
+                      panel.grid.major.x = element_line(colour = "grey92"), panel.grid.major.y = element_blank())
+guardar_png(g_reparto, "22_registros_por_canton.png", 11, 6, dpi = 200)
+
+## Error cuadratico medio antes y despues del modelo de Fay-Herriot ----
+# Antes: ECM de la estimacion directa, que es igual a su varianza suavizada (psi) porque la estimacion directa es aproximadamente insesgada.
+# Despues: ECM del Fay-Herriot (mseFH). Medianas de los canton-anio con muestra, en pp2; diferencia = mediana antes - mediana despues, en pp2.
+ecm_indicador <- cv30 %>%
+  filter(grupo != "Sin muestra") %>%
+  group_by(Indicador) %>%
+  summarise(antes = median(psi_d_pp2), despues = median(mse_fh_pp2),
+            .groups = "drop") %>%
+  mutate(diferencia = antes - despues) %>%
+  mutate(Indicador = factor(unname(nombre_largo_ind[Indicador]), levels = orden_ind))
+stopifnot(nrow(ecm_indicador) == 5, !anyNA(ecm_indicador$Indicador), all(ecm_indicador$despues < ecm_indicador$antes))
+print(ecm_indicador)
+ecm_largo <- ecm_indicador %>%
+  pivot_longer(c(antes, despues), names_to = "momento", values_to = "ecm") %>%
+  mutate(momento = factor(ifelse(momento == "antes", "ECM antes del modelo (estimación directa)", "ECM después del modelo (Fay-Herriot)"),
+                          levels = c("ECM antes del modelo (estimación directa)", "ECM después del modelo (Fay-Herriot)")))
+g_ecm <- ggplot(ecm_indicador, aes(y = Indicador)) +
+  geom_segment(aes(x = antes, xend = despues, yend = Indicador), colour = "grey55", linewidth = 1,
+               arrow = arrow(length = unit(.2, "cm"), type = "closed")) +
+  geom_point(data = ecm_largo, aes(x = ecm, colour = momento), size = 4) +
+  geom_text(aes(x = antes, label = paste0("−", formatC(diferencia, format = "f", digits = 1), " pp²")), hjust = -.3, size = 4) +
+  geom_text(data = ecm_largo, aes(x = ecm, label = formatC(ecm, format = "f", digits = 1),
+                                 vjust = ifelse(momento == levels(momento)[1], -1.2, 2.2)), size = 3.4, colour = "grey25") +
+  paletteer::scale_colour_paletteer_d("ggthemes::excel_Violet", name = NULL) +
+  scale_y_discrete(limits = rev(orden_ind)) +
+  scale_x_continuous(expand = expansion(mult = c(.04, .22))) +
+  labs(title = "Error cuadrático medio antes y después del modelo de Fay-Herriot", x = "Error cuadrático medio (pp²), mediana de los cantones-año con muestra", y = NULL,
+       caption = paste("Antes: ECM de la estimación directa, igual a su varianza suavizada con el efecto de diseño, porque la estimación directa es aproximadamente insesgada.",
+                       "\nDespués: ECM de la estimación de Fay-Herriot. A la derecha, disminución del ECM mediano (antes − después). pp² = puntos porcentuales al cuadrado.")) +
+  tema_barras + theme(axis.text.y = element_text(size = 11, colour = "grey15"),
+                      panel.grid.major.x = element_line(colour = "grey92"), panel.grid.major.y = element_blank())
+guardar_png(g_ecm, "23_ecm_antes_despues.png", 11, 5.8, dpi = 200)

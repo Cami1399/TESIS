@@ -138,7 +138,7 @@ vars_descriptivas <- c(
 todas_las_vars <- c(vars_numericas, vars_descriptivas)
 
 # 2. Tema claro sin texto/titulos en el eje de frecuencia
-tema_tablero <- theme_minimal(base_size = 11) +
+tema_tablero <- theme_minimal(base_size = 11, base_family = "serif") +
   theme(
     plot.title         = element_text(size = 12, face = "bold"),
     axis.text          = element_text(size = 9, color = "black"),
@@ -157,7 +157,7 @@ graficar_barras <- function(var) {
   
   if (is.numeric(df[[var]])) {
     ggplot(df, aes(x = factor(.data[[var]]))) +
-      geom_bar(fill = "steelblue") +
+      geom_bar() +
       # Agregar cantidad exacta arriba de las barras verticales
       geom_text(
         stat = "count", 
@@ -176,7 +176,7 @@ graficar_barras <- function(var) {
     
   } else {
     ggplot(df, aes(x = fct_infreq(.data[[var]]))) +
-      geom_bar(fill = "darkorange") +
+      geom_bar() +
       coord_flip() +
       # Agregar cantidad exacta al lado de las barras horizontales
       geom_text(

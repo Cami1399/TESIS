@@ -1,5 +1,8 @@
 # ============================================================================
-# DATA MAESTRA: UNION DE FACTORES LIMPIOS, POBLACION Y CONTEO
+# DATA MAESTRA: UNION DE INDICADORES FAY-HERRIOT, POBLACION Y CONTEO
+# Los indicadores provienen de ESTIMACION_AREAS_PEQUENAS_MODELO_FH.R
+# (indicadores_fay_herriot.xlsx): estimaciones ajustadas para los 430 canton-anio,
+# incluidos los canton-anio sin muestra (valor sintetico), por lo que no tienen NA.
 # ============================================================================
 # Salidas de seguimiento: solo consola; no altera ni filtra datos.
 mostrar_etapa <- function(titulo, tabla = NULL) {
@@ -95,10 +98,12 @@ leer_insumos_cantonales <- function(raiz) {
   list(poblacion = p, conteos = c)
 }
 
-# 1. LEER SOLO EL EXCEL LIMPIO DE FACTORES ------------------------------------
-archivo_factores <- file.path(carpeta_datos, "construccion_indicadores_factores.xlsx")
-if (!file.exists(archivo_factores)) stop("Ejecute primero 01_Construccion_Indicadores.R.")
-factores <- as.data.frame(readxl::read_excel(archivo_factores, sheet = "Indicadores_limpios"))
+# 1. LEER LOS INDICADORES AJUSTADOS CON FAY-HERRIOT ---------------------------
+# Antes se leian las estimaciones directas (construccion_indicadores_factores.xlsx),
+# que tienen NA en los canton-anio sin muestra; la tabla maestra usa las de Fay-Herriot.
+archivo_factores <- file.path(carpeta_datos, "indicadores_fay_herriot.xlsx")
+if (!file.exists(archivo_factores)) stop("Ejecute primero ESTIMACION_AREAS_PEQUENAS_MODELO_FH.R.")
+factores <- as.data.frame(readxl::read_excel(archivo_factores, sheet = "Indicadores_fay_herriot"))
 factores$codigo_canton <- codigo_dpa(factores$codigo_canton, 4)
 factores$codigo_provincia <- codigo_dpa(factores$codigo_provincia, 2)
 validar_claves(factores)
@@ -106,7 +111,7 @@ columnas_indicadores <- c("inasistencia_12_17_pct", "desempleo_pct", "pobreza_in
                           "adolescentes_nbi_sobre_total_provisional_pct", "monoparental_jefatura_aproximacion_pct")
 stopifnot(all(columnas_indicadores %in% names(factores)),
           all(vapply(factores[, columnas_indicadores, drop = FALSE], function(x) all(is.finite(x)), logical(1))))
-mostrar_etapa("1. Factores limpios leidos", data.frame(
+mostrar_etapa("1. Indicadores Fay-Herriot leidos", data.frame(
   filas = nrow(factores), columnas = ncol(factores),
   cantones = length(unique(factores$codigo_canton)), provincias = length(unique(factores$codigo_provincia))))
 mostrar_etapa("Factores disponibles por anio", resumir_filas_consola(factores))
@@ -115,7 +120,7 @@ mostrar_etapa("Insumos externos leidos y claves comprobadas", data.frame(
   base = c("Poblacion", "Conteos"), filas = c(nrow(insumos$poblacion), nrow(insumos$conteos))))
 
 # 2. EMPAREJAR POR CANTON Y ANIO ---------------------------------------------
-# Conservar como respaldo todas las filas del Excel de factores limpios.
+# Conservar como respaldo todas las filas del Excel de indicadores Fay-Herriot.
 # No se introducen territorios adicionales desde poblacion ni conteo.
 j_poblacion <- match(clave_panel(factores), clave_panel(insumos$poblacion))
 j_conteo <- match(clave_panel(factores), clave_panel(insumos$conteos))
@@ -187,8 +192,8 @@ mostrar_etapa("Data maestra cantonal exportada", data.frame(
 
 tabla_maestra_limpia
 
-----------------------------------------------------------
-# 1. PIVOTE DESDE tabla_maestra_limpia
+# ----------------------------------------------------------
+# REVISION EN RSTUDIO: PIVOTE DESDE tabla_maestra_limpia
   anios_revision <- 2021:2025
 columnas_indicadores <- c("inasistencia_12_17_pct", "desempleo_pct", "pobreza_ingresos_pct", "adolescentes_nbi_sobre_total_provisional_pct", "monoparental_jefatura_aproximacion_pct")
 cantones_revision <- unique(tabla_maestra_limpia[, c("codigo_provincia", "provincia", "codigo_canton", "canton")])
@@ -210,5 +215,7 @@ tiene_cero <- rowSums(!is.na(valores_anuales) & valores_anuales == 0) > 0
 tabla_indicadores_con_ceros <- tabla_indicadores_pivote[tiene_cero, , drop = FALSE]
 rownames(tabla_indicadores_con_ceros) <- NULL
 # 3. VISUALIZAR
-View(tabla_indicadores_pivote)
-View(tabla_indicadores_con_ceros)
+if (interactive()) {
+  View(tabla_indicadores_pivote)
+  View(tabla_indicadores_con_ceros)
+}

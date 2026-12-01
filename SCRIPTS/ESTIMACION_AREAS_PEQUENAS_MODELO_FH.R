@@ -346,11 +346,9 @@ ajustar_fay_herriot <- function(indicador_fh, variables, signo_esperado) {
 
   residuo <- (prop - sintetico) / sqrt(sigma2_u + psi_d)
   efecto <- eblup - sintetico
-  cook <- cooks.distance(lm(prop ~ X, weights = 1 / (sigma2_u + psi_d)))
   diagnosticos <- d %>%
     transmute(anio, codigo_canton, canton, indicador,
-              residuo_estandarizado = residuo, u_d_pp = 100 * efecto,
-              distancia_cook = unname(cook), influyente = distancia_cook > 4 / nrow(d))
+              residuo_estandarizado = residuo, u_d_pp = 100 * efecto)
 
   vif_variables <- if (ncol(X) < 2) rep(NA_real_, ncol(X)) else
     map_dbl(seq_len(ncol(X)), \(j) 1 / (1 - summary(lm(X[, j] ~ X[, -j]))$r.squared))
@@ -377,10 +375,8 @@ ajustar_fay_herriot <- function(indicador_fh, variables, signo_esperado) {
     aic_sin = unname(nulo$est$fit$goodness["AIC"]),
     explica_pct = 100 * (1 - sigma2_u / sigma2_u_nulo),
     vif_maximo = vif,
-    shapiro_p_residuos = shapiro.test(residuo)$p.value,
-    shapiro_p_efectos = shapiro.test(efecto)$p.value,
-    areas_influyentes = sum(diagnosticos$influyente),
-    pct_areas_influyentes = 100 * mean(diagnosticos$influyente),
+    pct_residuos_dentro_196 = 100 * mean(abs(residuo) <= 1.96),
+    desviacion_residuo = sd(residuo),
     areas_solo_sintetico = sum(!con_muestra),
     fuera_de_rango = sum(estimaciones$fuera_de_rango),
     gamma_d_mediana = median(estimaciones$gamma_d[con_muestra]),
@@ -395,13 +391,8 @@ ajustar_fay_herriot <- function(indicador_fh, variables, signo_esperado) {
     rmse_solo_sintetico_mediana_pp = if (any(!con_muestra))
       median(estimaciones$rmse_fh_pp[!con_muestra]) else NA_real_)
 
-  # Datos para el grafico de linealidad: residuo contra cada variable
-  linealidad <- d %>%
-    transmute(indicador, residuo_estandarizado = residuo, across(all_of(variables))) %>%
-    pivot_longer(all_of(variables), names_to = "variable", values_to = "valor_variable")
-
   list(estimaciones = estimaciones, coeficientes = coeficientes, validacion = validacion,
-       diagnosticos = diagnosticos, linealidad = linealidad)
+       diagnosticos = diagnosticos)
 }
 
 ## 3.4 Resultados de cada indicador ----
@@ -413,7 +404,7 @@ ajustar_fay_herriot <- function(indicador_fh, variables, signo_esperado) {
 #   d. Pesos de contraccion: gamma_d minima, cuartiles, media y maxima.
 #   e. Coeficientes de regresion.
 #   f. Bondad de ajuste: log-verosimilitud, AIC, BIC y KIC.
-#   g. Validacion: varianza suavizada (GVF); supuestos y precision (normalidad de los residuos, desviacion del residuo estandarizado, estimaciones fuera de 0-100 %, areas donde baja el error y CV mediano); concordancia con la provincia.
+#   g. Validacion: varianza suavizada (GVF); residuos y precision (residuos estandarizados entre -1,96 y 1,96, desviacion del residuo estandarizado, estimaciones fuera de 0-100 %, areas donde baja el error y CV mediano); concordancia con la provincia.
 #   h. Graficos: estimacion directa contra EBLUP (contraccion) y varianza directa contra MSE del EBLUP.
 # La funcion devuelve las tablas c-g del indicador; la seccion 7 las junta con las de los otros indicadores.
 # Las medias del resumen usan solo los canton-anio con muestra.
@@ -438,7 +429,9 @@ redondear <- function(d, k = 4) mutate(d, across(where(is.double), \(x) round(x,
 formato_valor <- function(x, k = 2) if_else(x == round(x), formatC(x, digits = 0, format = "f"),
                                               formatC(x, digits = k, format = "f"))
 formato_p <- function(p) if_else(p < 0.0001, "<0.0001", formatC(p, digits = 4, format = "f"))
-tema_grafico <- theme_minimal(base_size = 11) +
+# Paleta de la tesis: "excel_Violet" (ggthemes, por medio de paletteer); R reparte los colores por indicador. Fondo blanco y letra serif.
+update_geom_defaults("text", list(family = "serif"))
+tema_grafico <- theme_minimal(base_size = 11, base_family = "serif") +
   theme(plot.title = element_text(face = "bold"),
         plot.background = element_rect(fill = "white", colour = NA))
 
@@ -512,10 +505,10 @@ reportar_indicador <- function(ajuste) {
       Valor = c(gvf$estimaciones_con_valor, gvf$areas_ancla, gvf$deff,
                 gvf$ee_dir_mediana_anclas_pp, gvf$ee_gvf_mediana_pp)),
     Supuestos = tibble(
-      `Revisión` = c("Shapiro-Wilk p, residuos", "Desviación del residuo estandarizado (cerca de 1)",
+      `Revisión` = c("Residuos estandarizados entre −1.96 y 1.96 (%)", "Desviación del residuo estandarizado (cerca de 1)",
                      "Estimaciones fuera de 0-100 %", "Áreas con error FH menor que el directo",
                      "CV mediano directo GVF (%)", "CV mediano FH (%)"),
-      Valor = c(v$shapiro_p_residuos, sd(ajuste$diagnosticos$residuo_estandarizado),
+      Valor = c(v$pct_residuos_dentro_196, v$desviacion_residuo,
                 v$fuera_de_rango, v$areas_con_error_menor, v$cv_gvf_mediana, v$cv_fh_mediana)),
     Provincia = tibble(
       `Métrica` = c("Provincia-año", "R mínimo", "R mediana", "R máximo", "Diferencia mediana (pp)",
@@ -526,7 +519,7 @@ reportar_indicador <- function(ajuste) {
   titulos <- c(Modelo = "Modelo", Resumen = "Resumen", Pesos = "Pesos de contracción",
                Coeficientes = "Coeficientes de regresión (escala %)", Bondad = "Bondad de ajuste (escala %)",
                GVF = "Validación: varianza suavizada con efecto de diseño (GVF)",
-               Supuestos = "Validación: supuestos y precisión",
+               Supuestos = "Validación: residuos y precisión",
                Provincia = "Validación: concordancia con la provincia (R = directo de la provincia / promedio FH de sus cantones)")
 
   # Consola
@@ -553,8 +546,7 @@ reportar_indicador <- function(ajuste) {
   cat("Un AIC más bajo indica mejor ajuste. Diferencia (con − sin): ",
       formatC(tablas$Bondad$`Con seleccionadas`[3] - tablas$Bondad$`Sin auxiliares`[3], digits = 1, format = "f"), "\n", sep = "")
   mostrar_tabla(titulos[["GVF"]], mutate(tablas$GVF, Valor = formato_valor(Valor)))
-  mostrar_tabla(titulos[["Supuestos"]], mutate(tablas$Supuestos,
-    Valor = if_else(str_detect(`Revisión`, "Shapiro"), formato_p(Valor), formato_valor(Valor))))
+  mostrar_tabla(titulos[["Supuestos"]], mutate(tablas$Supuestos, Valor = formato_valor(Valor)))
   mostrar_tabla(titulos[["Provincia"]], mutate(tablas$Provincia, Valor = formato_valor(Valor)))
 
   # Graficos: los dos ejes con la misma escala, de 0 al mayor valor de los dos, para que la linea y = x quede a 45 grados
@@ -563,7 +555,8 @@ reportar_indicador <- function(ajuste) {
   limites_mse <- c(0, max(m$psi_d_pp2, m$mse_fh_pp2))
   grafico_contraccion <- ggplot(m, aes(theta_dir_pct, theta_fh_pct)) +
     geom_abline(linetype = "dashed", colour = "grey45") +
-    geom_point(colour = "steelblue", size = 1.6, alpha = 0.75) +
+    geom_point(aes(colour = nombre_largo[[ind]]), size = 1.6, alpha = 0.75, show.legend = FALSE) +
+    paletteer::scale_colour_paletteer_d("ggthemes::excel_Violet") +
     coord_equal(xlim = limites_contraccion, ylim = limites_contraccion) +
     labs(title = paste("Contracción del EBLUP hacia la regresión:", nombre_largo[[ind]]),
          subtitle = "Cada punto es un cantón-año con muestra. Línea discontinua: EBLUP igual a la estimación directa",
@@ -571,7 +564,8 @@ reportar_indicador <- function(ajuste) {
     tema_grafico
   grafico_mse <- ggplot(m, aes(psi_d_pp2, mse_fh_pp2)) +
     geom_abline(linetype = "dashed", colour = "grey45") +
-    geom_point(colour = "steelblue", size = 1.6, alpha = 0.75) +
+    geom_point(aes(colour = nombre_largo[[ind]]), size = 1.6, alpha = 0.75, show.legend = FALSE) +
+    paletteer::scale_colour_paletteer_d("ggthemes::excel_Violet") +
     coord_equal(xlim = limites_mse, ylim = limites_mse) +
     labs(title = paste("MSE del EBLUP frente a la varianza directa:", nombre_largo[[ind]]),
          subtitle = "Bajo la línea discontinua (y = x), el EBLUP es más preciso que la estimación directa",
@@ -620,9 +614,7 @@ mostrar_candidatas <- function(ajuste, titulo) {
                 ajuste$validacion %>%
                   transmute(areas, explica_pct = round(explica_pct, 2),
                             vif_maximo = round(vif_maximo, 2),
-                            rmse_fh_mediana_pp = round(rmse_fh_mediana_pp, 3),
-                            shapiro_p_residuos = signif(shapiro_p_residuos, 3),
-                            areas_influyentes))
+                            rmse_fh_mediana_pp = round(rmse_fh_mediana_pp, 3)))
   invisible(NULL)
 }
 
@@ -810,8 +802,7 @@ resultados_fh$monoparentalidad <- reportar_indicador(fh_monoparentalidad)
 #   cambio_mediano_pp y cambio_maximo_pp = cuanto cambia la estimacion de los canton-anio con muestra entre un modelo y otro
 comparar_modelos <- function(candidatas, final) {
   atributos <- function(a, modelo) a$validacion %>%
-    transmute(indicador, modelo, variables, sigma2_u_pp2, aic, explica_pct, vif_maximo, rmse_fh_mediana_pp,
-              shapiro_p_residuos, areas_influyentes)
+    transmute(indicador, modelo, variables, sigma2_u_pp2, aic, explica_pct, vif_maximo, rmse_fh_mediana_pp)
   cambio <- inner_join(
     candidatas$estimaciones %>% filter(tipo_estimacion == "fay_herriot") %>%
       select(anio, codigo_canton, e1 = theta_fh_pct),
@@ -839,12 +830,11 @@ estimaciones_fh   <- modelos_fh %>% map("estimaciones") %>% list_rbind()
 coeficientes_fh   <- modelos_fh %>% map("coeficientes") %>% list_rbind()
 validacion_fh     <- modelos_fh %>% map("validacion") %>% list_rbind()
 diagnosticos_fh   <- modelos_fh %>% map("diagnosticos") %>% list_rbind()
-linealidad_fh     <- modelos_fh %>% map("linealidad") %>% list_rbind()
 stopifnot(setequal(unique(estimaciones_fh$indicador), names(nombres_indicadores)))
 
 mostrar_etapa("6.1 Resumen de la validacion de los cinco modelos", validacion_fh %>%
-                select(indicador, sigma2_u_pp2, aic, explica_pct, fuera_de_rango, shapiro_p_residuos,
-                       pct_areas_influyentes, ee_gvf_mediana_pp, rmse_fh_mediana_pp,
+                select(indicador, sigma2_u_pp2, aic, explica_pct, fuera_de_rango, pct_residuos_dentro_196,
+                       ee_gvf_mediana_pp, rmse_fh_mediana_pp,
                        areas_con_error_menor, areas,
                        areas_solo_sintetico, rmse_solo_sintetico_mediana_pp) %>%
                 mutate(across(where(is.double), \(x) round(x, 3))))
@@ -969,7 +959,6 @@ mostrar_etapa("6.5 Comparacion con la provincia (R cerca de 1)",
 #   comparacion_original_gvf_fay_herriot.xlsx  original, varianza suavizada (GVF) y Fay-Herriot, lado a lado (largo)
 # La validacion (validacion_fh, coeficientes_fh, diagnostico_varianza, diagnosticos_fh, resumen_provincia y comparacion_provincia) queda como objeto; la de cada indicador se muestra en consola en la seccion 5.
 # Imagenes en SCRIPTS/SALIDAS_EXPLORACIONES/salidas_modelo_fh:
-#   validacion_linealidad_fay_herriot.png      residuos contra cada variable
 #   validacion_dispersion_residuos_fay_herriot.png  residuos contra valor sintetico
 #   comparacion_directo_fay_herriot.png        directo contra Fay-Herriot (figura 3.2 de Corral et al., 2022, p. 24)
 #   comparacion_provincia_fay_herriot.png      dato de la provincia contra promedio de sus cantones
@@ -982,19 +971,6 @@ if (isTRUE(exportar_tabla)) {
                       file.path(carpeta_salida, "estimaciones_fay_herriot.xlsx"))
   writexl::write_xlsx(list(Comparacion = comparacion),
                       file.path(carpeta_salida, "comparacion_original_gvf_fay_herriot.xlsx"))
-  # Linealidad: curva suavizada (loess) sobre los residuos
-  grafico_linealidad <- linealidad_fh %>%
-    mutate(panel = paste(indicador, variable, sep = "\n")) %>%
-    ggplot(aes(valor_variable, residuo_estandarizado)) +
-    geom_hline(yintercept = 0, colour = "grey40") +
-    geom_point(colour = "steelblue4", size = 0.7, alpha = 0.6) +
-    geom_smooth(method = "loess", formula = y ~ x, se = FALSE, colour = "firebrick") +
-    facet_wrap(~ panel, scales = "free_x", ncol = 4) +
-    labs(title = "Linealidad: residuos estandarizados contra cada variable auxiliar",
-         x = "Variable auxiliar", y = "Residuo estandarizado") +
-    theme_minimal(base_size = 9)
-  ggsave(file.path(carpeta_img, "validacion_linealidad_fay_herriot.png"), grafico_linealidad,
-         width = 12, height = 7, dpi = 150)
   # Dispersion de residuos: residuo estandarizado contra el valor sintetico; los puntos deben repartirse sin forma alrededor de cero
   grafico_dispersion <- diagnosticos_fh %>%
     left_join(select(estimaciones_fh, anio, codigo_canton, indicador, sintetico_xb_pct),
@@ -1006,22 +982,24 @@ if (isTRUE(exportar_tabla)) {
     ggplot(aes(sintetico_xb_pct, residuo_estandarizado)) +
     geom_hline(yintercept = 0, colour = "grey40") +
     geom_hline(yintercept = c(-1.96, 1.96), colour = "grey40", linetype = "dashed") +
-    geom_point(colour = "steelblue4", size = 0.7, alpha = 0.6) +
+    geom_point(aes(colour = indicador), size = 0.7, alpha = 0.6, show.legend = FALSE) +
+    paletteer::scale_colour_paletteer_d("ggthemes::excel_Violet") +
     facet_wrap(~ indicador, scales = "free_x", ncol = 3) +
     labs(title = "Residuo estandarizado y valor que predicen las variables auxiliares",
          x = "Valor sintético (%)", y = "Residuo estandarizado") +
-    theme_minimal(base_size = 9)
+    theme_minimal(base_size = 9, base_family = "serif") + theme(plot.background = element_rect(fill = "white", colour = NA))
   ggsave(file.path(carpeta_img, "validacion_dispersion_residuos_fay_herriot.png"),
          grafico_dispersion, width = 9, height = 5.5, dpi = 150)
   # Figura 3.2 de Corral et al. (2022, p. 24): estimaciones y errores
   datos_figura <- comparacion %>% filter(tipo_estimacion == "fay_herriot")
   grafico_directo_fh <- ggplot(datos_figura, aes(theta_dir_pct, theta_fh_pct)) +
     geom_abline(colour = "grey40") +
-    geom_point(colour = "steelblue4", size = 0.7, alpha = 0.6) +
+    geom_point(aes(colour = indicador), size = 0.7, alpha = 0.6, show.legend = FALSE) +
+    paletteer::scale_colour_paletteer_d("ggthemes::excel_Violet") +
     facet_wrap(~ indicador, scales = "free", ncol = 5) +
     labs(title = "Estimacion directa contra Fay-Herriot (linea: iguales)",
          x = "Directo (%)", y = "Fay-Herriot (%)") +
-    theme_minimal(base_size = 9)
+    theme_minimal(base_size = 9, base_family = "serif") + theme(plot.background = element_rect(fill = "white", colour = NA))
   ggsave(file.path(carpeta_img, "comparacion_directo_fay_herriot.png"), grafico_directo_fh,
          width = 14, height = 3.5, dpi = 150)
   # Dato directo de la provincia contra el promedio Fay-Herriot
@@ -1032,26 +1010,27 @@ if (isTRUE(exportar_tabla)) {
     labs(x = "Dato directo de la provincia (%)", y = "Promedio Fay-Herriot de sus cantones (%)",
          colour = NULL, title = "Concordancia con la provincia, 2021-2025",
          subtitle = "Cada punto es una provincia y un anio. Sobre la linea, los dos datos coinciden") +
-    theme_minimal() + theme(legend.position = "bottom")
+    scale_colour_manual(values = as.character(paletteer::paletteer_d("ggthemes::excel_Violet", n = 7, type = "continuous"))) +
+    theme_minimal(base_family = "serif") + theme(plot.background = element_rect(fill = "white", colour = NA), legend.position = "bottom")
   ggsave(file.path(carpeta_img, "comparacion_provincia_fay_herriot.png"), grafico_provincia_fh,
          width = 11, height = 7, dpi = 150)
   grafico_error_fh <- ggplot(datos_figura, aes(ee_gvf_pp, rmse_fh_pp)) +
     geom_abline(colour = "grey40") +
-    geom_point(colour = "steelblue4", size = 0.7, alpha = 0.6) +
+    geom_point(aes(colour = indicador), size = 0.7, alpha = 0.6, show.legend = FALSE) +
+    paletteer::scale_colour_paletteer_d("ggthemes::excel_Violet") +
     facet_wrap(~ indicador, scales = "free", ncol = 5) +
     labs(title = "Error del directo (el usado en el modelo) contra error del Fay-Herriot (bajo la linea: el Fay-Herriot es mas preciso)",
          x = "Error del directo (pp)", y = "Error del Fay-Herriot (pp)") +
-    theme_minimal(base_size = 9)
+    theme_minimal(base_size = 9, base_family = "serif") + theme(plot.background = element_rect(fill = "white", colour = NA))
   ggsave(file.path(carpeta_img, "comparacion_error_fay_herriot.png"), grafico_error_fh,
          width = 14, height = 3.5, dpi = 150)
   mostrar_etapa("6.6 Archivos guardados", tibble(
     archivo = c("indicadores_fay_herriot.xlsx", "estimaciones_fay_herriot.xlsx",
                 "comparacion_original_gvf_fay_herriot.xlsx",
-                "validacion_linealidad_fay_herriot.png",
                 "validacion_dispersion_residuos_fay_herriot.png",
                 "comparacion_directo_fay_herriot.png", "comparacion_provincia_fay_herriot.png",
                 "comparacion_error_fay_herriot.png"),
-    filas = c(nrow(indicadores_fh), nrow(estimadores_fh), nrow(comparacion), NA, NA, NA, NA, NA)))
+    filas = c(nrow(indicadores_fh), nrow(estimadores_fh), nrow(comparacion), NA, NA, NA, NA)))
 }
 
 ## 6.7 Tablas de resultados ----
@@ -1106,7 +1085,7 @@ mostrar_etapa("6.7 Concordancia con la provincia", resumen_provincia %>% corto()
 
 # Seccion aparte: se puede correr sola despues del resto del script.
 # Junta, en tablas con los cinco indicadores, los resultados de cada uno (seccion 3.4), las muestra en consola
-# y las guarda en SCRIPTS/SALIDAS_EXPLORACIONES/salidas_modelo_fh/resultados_fay_herriot.xlsx, en una sola hoja, una debajo de otra:
+# y las guarda en DATAS_PROCESADAS/resultados_fay_herriot.xlsx, en una sola hoja, una debajo de otra:
 #   1. Modelo                      5. Bondad de ajuste (sin y con variables auxiliares)
 #   2. Resumen y precision          6. Varianza suavizada con efecto de diseno (GVF)
 #   3. Pesos de contraccion         7. Supuestos y precision
@@ -1153,7 +1132,7 @@ tablas_generales <- list(
               `AIC con seleccionadas` = aic + 2 * areas * log(100),
               `Diferencia AIC (con − sin)` = aic - aic_sin),
   `Tabla 6. Varianza suavizada con efecto de diseño (GVF)` = a_lo_ancho("GVF"),
-  `Tabla 7. Supuestos y precisión` = a_lo_ancho("Supuestos"),
+  `Tabla 7. Residuos y precisión` = a_lo_ancho("Supuestos"),
   `Tabla 8. Concordancia con la provincia (R = directo de la provincia / promedio FH de sus cantones)` = a_lo_ancho("Provincia"),
   `Tabla 9. Modelo con todas las variables candidatas (escala %)` = map(modelos_candidatas, \(m)
     tabla_significancia(m)) %>%
@@ -1167,7 +1146,11 @@ tablas_generales <- list(
               `Decisión` = case_when(significativa == "no" ~ "Se retira",
                                      signo_observado == signo_esperado ~ "Se conserva",
                                      TRUE ~ "Se conserva (signo no esperado)"),
-              `VIF` = vif))
+              `VIF` = vif),
+  `Tabla 10. Aporte de cada variable auxiliar` = aporte_variables %>%
+    transmute(Indicador = unname(nombre_largo[indicador]),
+              `Variable auxiliar` = unname(nombre_variable[variable]),
+              `Aporte (%)` = aporte_pct, `Total explicado (%)` = total_pct, VIF = vif))
 
 ## 7.2 Consola ----
 
@@ -1214,4 +1197,4 @@ escribir_tablas <- function(wb, hoja, tablas) {
 dir.create(carpeta_img, recursive = TRUE, showWarnings = FALSE)
 libro_resultados <- openxlsx::createWorkbook()
 escribir_tablas(libro_resultados, "Resultados", tablas_generales)
-openxlsx::saveWorkbook(libro_resultados, file.path(carpeta_img, "resultados_fay_herriot.xlsx"), overwrite = TRUE)
+openxlsx::saveWorkbook(libro_resultados, file.path(carpeta_salida, "resultados_fay_herriot.xlsx"), overwrite = TRUE)

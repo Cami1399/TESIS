@@ -971,15 +971,15 @@ graficar_caja_anio <- function(var) {
   datos_distribucion %>%
     filter(variable == var) %>%
     ggplot(aes(x = anio, y = valor)) +
-    geom_boxplot(outlier.shape = NA, fill = "grey95", colour = "grey40") +
+    geom_boxplot(outlier.shape = NA) +
     geom_point(aes(colour = provincia),
                position = position_jitter(width = 0.2, height = 0, seed = 123),
                size = 1.8, alpha = 0.8) +
-    scale_colour_brewer(palette = "Dark2") +
+    scale_colour_manual(values = as.character(paletteer::paletteer_d("ggthemes::excel_Violet", n = 7, type = "continuous"))) +
     labs(title = var,
          subtitle = "Caja por anio; un punto por canton",
          x = "Anio", y = "Valor (%)", colour = "Provincia") +
-    theme_minimal()
+    theme_minimal(base_family = "serif") + theme(plot.background = element_rect(fill = "white", colour = NA))
 }
 
 graficos_caja_anio <- map(variables_auxiliares, graficar_caja_anio) %>%
@@ -997,16 +997,16 @@ grafico_panel_cajas <- datos_distribucion %>%
                                       "BDH variable", "Empleo formal", "Salario básico",
                                       "Nacidos sin pareja", "Población urbana"))) %>%
   ggplot(aes(x = anio, y = valor)) +
-  geom_boxplot(outlier.shape = NA, fill = "grey95", colour = "grey40") +
+  geom_boxplot(outlier.shape = NA) +
   geom_point(aes(colour = provincia),
              position = position_jitter(width = 0.2, height = 0, seed = 123),
              size = 0.9, alpha = 0.7) +
-  scale_colour_brewer(palette = "Dark2") +
+  scale_colour_manual(values = as.character(paletteer::paletteer_d("ggthemes::excel_Violet", n = 7, type = "continuous"))) +
   facet_wrap(~ variable, ncol = 4, scales = "free_y") +
   labs(title = "Variables auxiliares por año",
        subtitle = "Una caja por año y un punto por cantón; cada recuadro tiene su propia escala",
        x = "Año", y = "Valor (%)", colour = "Provincia") +
-  theme_minimal() +
+  theme_minimal(base_family = "serif") + theme(plot.background = element_rect(fill = "white", colour = NA)) +
   theme(legend.position = "bottom")
 
 print(grafico_panel_cajas)
@@ -1026,13 +1026,13 @@ grafico_grilla_distribucion <- datos_distribucion %>%
   ) %>%
   ggplot(aes(x = valor)) +
   geom_density(aes(y = after_stat(scaled)),
-               fill = "steelblue", alpha = 0.35, colour = "steelblue4") +
-  geom_rug(alpha = 0.5, length = unit(0.06, "npc"), colour = "steelblue4") +
+               alpha = 0.6) +
+  geom_rug(alpha = 0.5, length = unit(0.06, "npc")) +
   facet_grid(provincia ~ variable, scales = "free_x") +
   labs(title = "Distribucion de las variables auxiliares por provincia (2021-2025 juntos)",
        subtitle = "Filas = provincias; columnas = variables; rayitas = canton-anio",
        x = "Valor (%)", y = "Densidad (escalada a 1 en cada recuadro)") +
-  theme_minimal(base_size = 9) +
+  theme_minimal(base_size = 9, base_family = "serif") + theme(plot.background = element_rect(fill = "white", colour = NA)) +
   theme(strip.text.y = element_text(angle = 0, hjust = 0),
         axis.text.y  = element_blank(),
         panel.border = element_rect(fill = NA, colour = "grey85"))
