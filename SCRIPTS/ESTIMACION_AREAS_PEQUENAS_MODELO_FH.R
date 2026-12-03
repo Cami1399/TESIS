@@ -37,7 +37,8 @@ ruta_estimaciones <- file.path(carpeta_datos, "estimaciones_originales.xlsx")
 ruta_indicadores  <- file.path(carpeta_datos, "construccion_indicadores_factores.xlsx")
 ruta_auxiliares   <- file.path(carpeta_datos, "panel_variables_auxiliares_2021_2025.xlsx")
 ruta_poblacion    <- file.path(carpeta_datos, "poblacion_cantonal_costa_total_12_17_2021_2025.xlsx")
-stopifnot(file.exists(ruta_poblacion))
+ruta_provinciales <- file.path(carpeta_datos, "estimaciones_provinciales.xlsx")
+stopifnot(file.exists(ruta_poblacion), file.exists(ruta_provinciales))
 stopifnot(file.exists(ruta_estimaciones), file.exists(ruta_indicadores),
           file.exists(ruta_auxiliares))
 
@@ -72,7 +73,7 @@ mostrar_etapa("0. Paquetes y rutas", tibble(
 
 # 1. LECTURA DE INSUMOS --------------------------------------------------------
 
-## 1.1 Estimaciones directas (INDICADORES.R) ----
+## 1.1 Estimaciones directas (INDICADORES_CANTONALES.R) ----
 
 # Una fila por indicador, canton y anio: porcentaje, error estandar en puntos porcentuales, IC95, CV, n del denominador, grados de libertad y marcas de precision INEC.
 estimadores <- read_excel(ruta_estimaciones) %>%
@@ -87,7 +88,7 @@ columnas_estimaciones <- c("anio", "codigo_provincia", "provincia", "codigo_cant
                            "cumple_gl", "cumple_error", "denominador_expandido",
                            "upm_denominador", "estratos_upm_solitaria")
 faltan <- setdiff(columnas_estimaciones, names(estimadores))
-if (length(faltan)) stop("Faltan columnas en estimaciones_originales.xlsx (vuelva a correr INDICADORES.R): ",
+if (length(faltan)) stop("Faltan columnas en estimaciones_originales.xlsx (vuelva a correr INDICADORES_CANTONALES.R): ",
                          paste(faltan, collapse = ", "))
 stopifnot(setequal(unique(estimadores$indicador), names(nombres_indicadores)),
           !anyDuplicated(estimadores[c("anio", "codigo_canton", "indicador")]))
@@ -98,6 +99,16 @@ indicadores_agregados <- read_excel(ruta_indicadores) %>%
   mutate(anio = as.integer(anio),
          codigo_canton = str_pad(as.character(codigo_canton), 4, pad = "0"))
 stopifnot(all(c(claves_territorio, columnas_indicadores) %in% names(indicadores_agregados)))
+
+## 1.2b Estimaciones directas por provincia (INDICADORES_PROVINCIALES.R) ----
+
+# Una fila por indicador, provincia y anio, con el porcentaje de la provincia calculado con el diseno de la ENEMDU y su precision.
+# Se usan en la comparacion con la provincia (seccion 6.5 y tablas de cada indicador).
+estimadores_provinciales <- read_excel(ruta_provinciales, sheet = "Estimadores_provinciales") %>%
+  mutate(anio = as.integer(anio), codigo_provincia = str_pad(as.character(codigo_provincia), 2, pad = "0"))
+stopifnot(all(c("anio", "codigo_provincia", "provincia", "indicador", "valor_pct") %in% names(estimadores_provinciales)),
+          setequal(unique(estimadores_provinciales$indicador), names(nombres_indicadores)),
+          !anyDuplicated(estimadores_provinciales[c("anio", "codigo_provincia", "indicador")]))
 
 ## 1.3 Variables auxiliares  ----
 
@@ -467,12 +478,17 @@ reportar_indicador <- function(ajuste) {
   m <- filter(e, tipo_estimacion == "fay_herriot")
   gamma <- m$gamma_d
   gvf <- filter(diagnostico_varianza, indicador == ind)
+  # Comparacion con la provincia (explicada en la seccion 6.5): estimacion directa de la provincia (INDICADORES_PROVINCIALES.R)
+  # frente al promedio de Fay-Herriot de sus cantones con muestra, ponderado por la suma de los factores de expansion del denominador.
   provincia <- m %>%
     filter(denominador_expandido > 0) %>%
     group_by(codigo_provincia, anio) %>%
-    summarise(R = sum(denominador_expandido * theta_dir_pct) / sum(denominador_expandido * theta_fh_pct),
-              diferencia_pp = (sum(denominador_expandido * theta_fh_pct) - sum(denominador_expandido * theta_dir_pct)) /
-                sum(denominador_expandido), .groups = "drop")
+    summarise(promedio_fh_pct = sum(denominador_expandido * theta_fh_pct) / sum(denominador_expandido), .groups = "drop") %>%
+    inner_join(estimadores_provinciales %>% filter(indicador == ind) %>% select(codigo_provincia, anio, directo_provincia_pct = valor_pct),
+               by = c("codigo_provincia", "anio")) %>%
+    mutate(R = directo_provincia_pct / promedio_fh_pct,
+           diferencia_pp = promedio_fh_pct - directo_provincia_pct)
+  stopifnot(nrow(provincia) == 35)
 
   # Tablas del indicador (numericas; se guardan en resultados_fay_herriot.xlsx)
   tablas <- list(
@@ -511,11 +527,9 @@ reportar_indicador <- function(ajuste) {
       Valor = c(v$pct_residuos_dentro_196, v$desviacion_residuo,
                 v$fuera_de_rango, v$areas_con_error_menor, v$cv_gvf_mediana, v$cv_fh_mediana)),
     Provincia = tibble(
-      `Métrica` = c("Provincia-año", "R mínimo", "R mediana", "R máximo", "Diferencia mediana (pp)",
-                    "Se alejan más de 10 %", "Se alejan más de 20 %"),
+      `Métrica` = c("Provincia-año", "R mínimo", "R mediana", "R máximo", "Diferencia mediana (pp)"),
       Valor = c(nrow(provincia), min(provincia$R), median(provincia$R), max(provincia$R),
-                median(abs(provincia$diferencia_pp)), sum(abs(provincia$R - 1) > 0.10),
-                sum(abs(provincia$R - 1) > 0.20))))
+                median(abs(provincia$diferencia_pp)))))
   titulos <- c(Modelo = "Modelo", Resumen = "Resumen", Pesos = "Pesos de contracción",
                Coeficientes = "Coeficientes de regresión (escala %)", Bondad = "Bondad de ajuste (escala %)",
                GVF = "Validación: varianza suavizada con efecto de diseño (GVF)",
@@ -882,7 +896,7 @@ comparacion <- estimadores %>%
   left_join(poblacion_area, by = c("anio", "codigo_canton", "indicador")) %>%
   transmute(anio, codigo_provincia, provincia, codigo_canton, canton, indicador,
             poblacion_area, poblacion_area_grupo, muestra_denominador,
-            # Estimacion directa (INDICADORES.R)
+            # Estimacion directa (INDICADORES_CANTONALES.R)
             theta_dir_pct = valor_pct,
             ee_dir_pp = error_estandar_pp,
             cv_dir_pct = cv_pct,
@@ -915,39 +929,44 @@ mostrar_etapa("6.2-6.4 Tablas de salida", tibble(
 
 ## 6.5 Comparacion con la provincia (validacion, no corrige) ----
 
-# La ENEMDU da un dato mas confiable para la provincia que para el canton.
-# Se compara, por indicador, provincia y anio, el dato directo de la provincia con el promedio de las estimaciones Fay-Herriot de sus cantones:
+# La ENEMDU da un dato mas confiable para la provincia que para el canton, porque la ENEMDU anual es representativa para las provincias
+# (INEC, Diseno muestral ENEMDU anual enero-diciembre 2025, p. 9).
+# Se compara, por indicador, provincia y anio, la estimacion directa de la provincia con el promedio de las estimaciones Fay-Herriot de sus cantones:
 #
 #   R = directo_provincia / promedio_FH
-#   directo_provincia = suma(w_d * directo_d) / suma(w_d)
-#   promedio_FH       = suma(w_d * FH_d)      / suma(w_d)
+#   directo_provincia = estimacion directa de la provincia con el diseno de la ENEMDU (estimaciones_provinciales.xlsx, de INDICADORES_PROVINCIALES.R)
+#   promedio_FH       = suma(w_d * FH_d) / suma(w_d)
 #
-# w_d es la suma de los factores de expansion del denominador del canton.
-# Los dos promedios usan los mismos cantones, los que tienen muestra.
+# w_d es la suma de los factores de expansion del denominador del canton, y el promedio usa los cantones con muestra.
+# La estimacion directa de la provincia es igual al promedio de las estimaciones directas de esos mismos cantones con los mismos pesos;
+# INDICADORES_PROVINCIALES.R lo comprueba en su seccion 4. Asi, entre los dos lados de la razon solo cambia la estimacion: la directa o la de Fay-Herriot.
 # Si R esta cerca de 1, el modelo concuerda con la provincia (MDSF, 2019, p. 11).
-# La razon R es la del ajuste de MDSF-CEPAL (2021, p. 53), que la calcula con poblaciones.
-# Aqui R solo se reporta: no se multiplica ninguna estimacion, porque el ajuste no se recomienda salvo que la publicacion lo exija, y las diferencias grandes pueden indicar que no se cumplen los supuestos (Corral et al., 2022, p. 80, en el capitulo de modelos a nivel de unidad).
-# El dato de la provincia tambien tiene error de muestreo.
+# La razon R es la del ajuste de MDSF-CEPAL (2021, p. 53), que la calcula con poblaciones; aqui se pondera con los factores de expansion del denominador,
+# porque los indicadores tienen denominadores distintos (PEA, adolescentes de 12 a 17 anios, hogares) que no estan en las proyecciones de poblacion.
+# Aqui R solo se reporta: no se multiplica ninguna estimacion, porque el ajuste no se recomienda salvo que la publicacion lo exija,
+# ya que al forzar que las estimaciones coincidan con el nivel mas alto pierden sus propiedades optimas y suelen empeorar en sesgo
+# y en error cuadratico medio bajo el modelo (Corral et al., 2022, pp. 80-81, en el capitulo de modelos a nivel de unidad).
+# La estimacion de la provincia tambien tiene error de muestreo; su error estandar y su intervalo del 95 % estan en estimaciones_provinciales.xlsx.
 comparacion_provincia <- estimadores %>%
   filter(is.finite(valor_pct), denominador_expandido > 0) %>%
   inner_join(select(estimaciones_fh, anio, codigo_canton, indicador, theta_fh_pct),
              by = c("anio", "codigo_canton", "indicador")) %>%
   group_by(indicador, codigo_provincia, provincia, anio) %>%
   summarise(cantones_con_muestra = n(),
-            directo_provincia_pct = sum(denominador_expandido * valor_pct) / sum(denominador_expandido),
             promedio_fh_pct = sum(denominador_expandido * theta_fh_pct) / sum(denominador_expandido),
             .groups = "drop") %>%
+  inner_join(select(estimadores_provinciales, indicador, codigo_provincia, anio, directo_provincia_pct = valor_pct),
+             by = c("indicador", "codigo_provincia", "anio")) %>%
   mutate(diferencia_pp = promedio_fh_pct - directo_provincia_pct,
-         R = directo_provincia_pct / promedio_fh_pct,
-         se_aleja_10 = as.integer(abs(R - 1) > 0.10),
-         se_aleja_20 = as.integer(abs(R - 1) > 0.20))
+         R = directo_provincia_pct / promedio_fh_pct)
+stopifnot(nrow(comparacion_provincia) == 175)
+# Las fuentes no fijan un limite para "cerca de 1"; por eso no se cuentan provincias que se alejan mas de un porcentaje dado.
 stopifnot(all(is.finite(comparacion_provincia$R)))
 resumen_provincia <- comparacion_provincia %>%
   group_by(indicador) %>%
   summarise(provincia_anio = n(), R_minimo = min(R), R_mediana = median(R), R_maximo = max(R),
             diferencia_abs_mediana_pp = median(abs(diferencia_pp)),
-            diferencia_abs_maxima_pp = max(abs(diferencia_pp)),
-            se_alejan_10 = sum(se_aleja_10), se_alejan_20 = sum(se_aleja_20))
+            diferencia_abs_maxima_pp = max(abs(diferencia_pp)))
 mostrar_etapa("6.5 Comparacion con la provincia (R cerca de 1)",
               resumen_provincia %>% mutate(across(where(is.double), \(x) round(x, 3))))
 
@@ -1003,17 +1022,27 @@ if (isTRUE(exportar_tabla)) {
   ggsave(file.path(carpeta_img, "comparacion_directo_fay_herriot.png"), grafico_directo_fh,
          width = 14, height = 3.5, dpi = 150)
   # Dato directo de la provincia contra el promedio Fay-Herriot
-  grafico_provincia_fh <- ggplot(comparacion_provincia, aes(directo_provincia_pct, promedio_fh_pct)) +
+  # Nombres de los indicadores y de las provincias como en la tesis; todo el texto en negro.
+  grafico_provincia_fh <- comparacion_provincia %>%
+    mutate(indicador = factor(unname(nombre_largo[indicador]), levels = unname(nombre_largo)),
+           provincia = sub("De Los", "de los", provincia)) %>%
+    ggplot(aes(directo_provincia_pct, promedio_fh_pct)) +
     geom_abline(linetype = 2, colour = "grey50") +
-    geom_point(aes(colour = provincia), size = 1.8, alpha = 0.8) +
+    geom_point(aes(colour = provincia), size = 2, alpha = 0.85) +
     facet_wrap(~ indicador, scales = "free") +
-    labs(x = "Dato directo de la provincia (%)", y = "Promedio Fay-Herriot de sus cantones (%)",
-         colour = NULL, title = "Concordancia con la provincia, 2021-2025",
-         subtitle = "Cada punto es una provincia y un anio. Sobre la linea, los dos datos coinciden") +
+    labs(x = "Estimación directa de la provincia (%)", y = "Promedio de Fay-Herriot de sus cantones (%)",
+         colour = NULL, title = "Concordancia de las estimaciones de Fay-Herriot con la provincia, 2021-2025",
+         caption = paste("Cada punto es una provincia en un año. Sobre la línea discontinua, los dos valores coinciden.",
+                         "\nPromedio de Fay-Herriot ponderado por la población de los cantones con muestra.")) +
     scale_colour_manual(values = as.character(paletteer::paletteer_d("ggthemes::excel_Violet", n = 7, type = "continuous"))) +
-    theme_minimal(base_family = "serif") + theme(plot.background = element_rect(fill = "white", colour = NA), legend.position = "bottom")
+    guides(colour = guide_legend(nrow = 2)) +
+    theme_minimal(base_family = "serif", base_size = 12) +
+    theme(plot.background = element_rect(fill = "white", colour = NA), legend.position = "bottom",
+          text = element_text(colour = "black"), axis.text = element_text(colour = "black"),
+          strip.text = element_text(colour = "black", face = "bold"), plot.title = element_text(face = "bold"),
+          plot.caption = element_text(hjust = 0, colour = "black"), panel.grid.minor = element_blank())
   ggsave(file.path(carpeta_img, "comparacion_provincia_fay_herriot.png"), grafico_provincia_fh,
-         width = 11, height = 7, dpi = 150)
+         width = 11, height = 7, dpi = 200)
   grafico_error_fh <- ggplot(datos_figura, aes(ee_gvf_pp, rmse_fh_pp)) +
     geom_abline(colour = "grey40") +
     geom_point(aes(colour = indicador), size = 0.7, alpha = 0.6, show.legend = FALSE) +
@@ -1077,8 +1106,7 @@ mostrar_etapa("6.7 Atributos del Fay-Herriot", atributos_fh %>%
   select(atributo, Inasistencia, Desempleo, Pobreza, NBI, Monoparentalidad))
 mostrar_etapa("6.7 Concordancia con la provincia", resumen_provincia %>% corto() %>%
   transmute(indicador, casos = provincia_anio, R_minimo = numero(R_minimo, 2), R_mediana = numero(R_mediana, 2),
-            R_maximo = numero(R_maximo, 2), diferencia_mediana_pp = numero(diferencia_abs_mediana_pp, 2),
-            mas_de_10 = se_alejan_10, mas_de_20 = se_alejan_20))
+            R_maximo = numero(R_maximo, 2), diferencia_mediana_pp = numero(diferencia_abs_mediana_pp, 2)))
 
 
 # 7. RESUMEN GENERAL DE LOS CINCO INDICADORES -----------------------------------

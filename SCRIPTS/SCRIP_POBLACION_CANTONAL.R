@@ -132,7 +132,7 @@ if (nrow(diferencias)) {
 }
 
 # Un solo archivo de salida: población de 12 a 17, de 15 años y más y total, por cantón y año.
-# Se conservan el nombre del archivo, la hoja "Total_adolescente" y la columna "POBLACION 12-17", porque INDICADORES.R y
+# Se conservan el nombre del archivo, la hoja "Total_adolescente" y la columna "POBLACION 12-17", porque INDICADORES_CANTONALES.R y
 # SCRIP_DATA_MAESTRA.R lo leen así (las columnas nuevas no les afectan).
 totales_export <- dplyr::rename(
   dplyr::select(totales, ANIO, COD_PROVINCIA, PROVINCIA, COD_CANTON, CANTON,
