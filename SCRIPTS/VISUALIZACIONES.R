@@ -1468,6 +1468,32 @@ g_aic <- ggplot(aic, aes(Indicador, diferencia, fill = Indicador)) +
   tema_barras
 guardar_png(g_aic, "14_aic_diferencia.png", 11, 5.5, dpi = 200)
 
+## Diferencia del AIC en tarjetas (otra presentacion de la misma informacion de 14_aic_diferencia.png) ----
+# Una tarjeta por indicador, con el mismo estilo de las tarjetas de personas y vivienda: recuadro gris claro, franja de color a la izquierda,
+# la diferencia del AIC en grande y, debajo, el AIC del modelo sin variables auxiliares y el del modelo con las variables seleccionadas.
+# Cada indicador conserva el color que tiene en el grafico de barras (paleta excel_Violet).
+colores_aic <- setNames(as.character(paletteer::paletteer_d("ggthemes::excel_Violet"))[seq_len(nlevels(aic$Indicador))], levels(aic$Indicador))
+tarjetas_aic <- aic %>%
+  mutate(titulo = toupper(as.character(Indicador)),
+         texto = formatC(diferencia, format = "f", digits = 1),
+         detalle = paste0("AIC sin variables: ", formatC(sin, format = "f", digits = 1),
+                          "\nAIC con variables: ", formatC(con, format = "f", digits = 1)))
+g_aic_tarjetas <- ggplot(tarjetas_aic) +
+  geom_rect(aes(xmin = -1, xmax = -.95, ymin = 0, ymax = 1, fill = Indicador), show.legend = FALSE) +
+  geom_text(aes(0, .82, label = str_wrap(titulo, 16)), family = "sans", fontface = "bold", size = 3.2, colour = "black", lineheight = .9) +
+  geom_text(aes(0, .5, label = texto, colour = Indicador), family = "sans", fontface = "bold", size = 9, show.legend = FALSE) +
+  geom_text(aes(0, .17, label = detalle), family = "sans", size = 2.8, colour = "black", lineheight = 1) +
+  scale_fill_manual(values = colores_aic) + scale_colour_manual(values = colores_aic) +
+  facet_wrap(~ Indicador, nrow = 1) +
+  coord_cartesian(xlim = c(-1, 1), ylim = c(0, 1), expand = FALSE) +
+  labs(caption = "Diferencia = AIC del modelo con variables auxiliares − AIC del modelo sin ellas. Un valor negativo indica que el modelo con variables auxiliares ajusta mejor.") +
+  theme_void() +
+  theme(plot.background = element_rect(fill = "white", colour = NA), strip.text = element_blank(),
+        panel.background = element_rect(fill = "#F6F6F8", colour = "grey80", linewidth = .6),
+        panel.spacing = unit(.6, "lines"), plot.margin = margin(8, 8, 8, 8),
+        plot.caption = element_text(family = "sans", size = 8, hjust = 0, colour = "black", margin = margin(t = 6)))
+guardar_png(g_aic_tarjetas, "14b_aic_diferencia_tarjetas.png", 12, 2.6, dpi = 200)
+
 ## Canton-anio sin dato, con dato de 0 % y con dato mayor que 0 (acompana a la tabla_13) ----
 ceros_largo <- resumen_ceros_na %>%
   filter(Indicador != "TOTAL") %>%
