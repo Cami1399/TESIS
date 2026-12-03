@@ -1872,7 +1872,7 @@ stopifnot(all(flechas$VIF < 5, na.rm = TRUE))
 guardar_png(g_flechas, "28_candidatas_direccion_efecto.png", 11.5, 7.5, dpi = 200)
 
 # Tabla 20. Resumen de la tabla integrada (data maestra) por canton y anio -----
-# Lee Data_maestra_cantonal.xlsx (SCRIP_DATA_MAESTRA.R): canton-anio con al menos una aprehension registrada.
+# Lee Data_maestra_cantonal.xlsx (SCRIP_DATA_MAESTRA.R): los 430 canton-anio; los que no tienen registros de aprehension tienen conteo 0.
 # Para cada variable: canton-anio, media, desviacion estandar, minimo, cuartiles, mediana y maximo.
 variables_maestra <- c(poblacion_12_17 = "Población de 12 a 17 años", total_aprehensiones = "Aprehensiones (número)",
                        aprehensiones_por_1000_adolescentes = "Tasa de aprehensiones (por 1000)",
@@ -1900,5 +1900,5 @@ tabla_imagen(
               Mediana = numero_maestra(mediana, Variable), `Tercer cuartil` = numero_maestra(q3, Variable),
               `Máximo` = numero_maestra(maximo, Variable)),
   "Resumen de la tabla integrada por cantón y año, 2021-2025", "tabla_20_resumen_data_maestra.png", 12,
-  paste("Cantones-año con al menos una aprehensión registrada. Indicadores estimados con el modelo de Fay-Herriot.",
+  paste("Los 430 cantones-año; sin registros de aprehensión, el conteo es 0. Indicadores estimados con el modelo de Fay-Herriot.",
         "Tasa = aprehensiones / población de 12 a 17 años × 1000."))

@@ -137,8 +137,8 @@ mostrar_etapa("3. Paquete analitico cargado", data.frame(paquete = "enemduR",
 #     comp4: presencia de un nino de 6-12 que no asiste a clases
 #     comp5: jefatura con <=2 anios de escolaridad aproximada y miembros/ocupados >3.
 #     Sin ocupados, el cociente se trata como infinito.
-#   El paquete suma knbi=comp1+...+comp5 y define nbi=I(knbi>=1).
-#   Si falta un componente, enemdu_build_nbi_flags() deja NBI como NA.
+#   El hogar es pobre por NBI si es carente en al menos uno de los componentes (INEC, 2026d, p. 8): nbi=1 si algun comp es 1, aunque falte otro.
+#   nbi=0 si los cinco componentes son 0; si ninguno es 1 y falta alguno, nbi queda NA (sin clasificar).
 #   Con esos componentes, el indicador se calcula como:
 #   100 * sum(w_i * I(12<=edad<=17) * nbi_i) /
 #         sum(w_i * I(12<=edad<=17)), en adolescentes con NBI clasificado
@@ -418,6 +418,11 @@ calcular_anio_panel <- function(fuente, objetivo, anio) {
   stopifnot(!anyNA(anios_jefatura), !anyNA(personas_por_ocupado))
   p$comp5 <- as.integer(anios_jefatura <= 2 & personas_por_ocupado > 3)
   p <- enemdu_build_nbi_flags(p)
+  # Pobre por NBI si el hogar es carente en al menos uno de los componentes (INEC, 2026d, p. 8): basta un componente igual a 1, aunque falte otro.
+  # Si ningun componente es 1 y falta alguno, el NBI queda sin clasificar (NA).
+  componentes_nbi <- as.matrix(as.data.frame(p)[paste0("comp", 1:5)])
+  carencias_nbi <- rowSums(componentes_nbi == 1, na.rm = TRUE)
+  p$nbi <- ifelse(carencias_nbi >= 1, 1L, ifelse(rowSums(is.na(componentes_nbi)) == 0, 0L, NA_integer_))
   p$nbi_adolescente <- ifelse(edad_ok, p$nbi, NA_integer_)
   # Solo los adolescentes 12-17 con NBI clasificado entran al calculo; el adolescente sin NBI queda NA y se omite.
   # El canton se conserva; su faltante se informa en muestra_R.
