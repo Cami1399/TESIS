@@ -3,6 +3,7 @@
 # Paquete: yerovi84/enemduR (v0.1.0-alpha.2).
 # Las funciones sin prefijo enemdu_ son adaptaciones propias.
 # Construye los indicadores originales (estimaciones directas) con los pesos originales de la ENEMDU y marca su precision con los criterios del INEC.
+# Salidas en DATAS_PROCESADAS/03_INDICADORES_DIRECTOS: indicadores_directos.xlsx (una columna por indicador) y estimaciones_originales.xlsx (una fila por indicador, canton y anio, con su precision).
 
 # Salidas de seguimiento: solo consola; no altera ni filtra datos.
 mostrar_etapa <- function(titulo, tabla = NULL) {
@@ -37,7 +38,7 @@ raiz_tesis <- "C:/Users/camil/OneDrive/Desktop/TESIS"
 if (!dir.exists(raiz_tesis)) stop("No existe la carpeta TESIS; revise raiz_tesis.")
 mostrar_etapa("1. Rutas del procesamiento", data.frame(
   uso = c("Microdatos", "Resultados"),
-  carpeta = file.path(raiz_tesis, c("DATAS_ORIGEN", "DATAS_PROCESADAS"))))
+  carpeta = file.path(raiz_tesis, c("DATAS_ORIGEN", "DATAS_PROCESADAS/03_INDICADORES_DIRECTOS"))))
 version_biblioteca <- paste(R.version$major,
                             strsplit(R.version$minor, ".", fixed = TRUE)[[1]][1], sep = ".")
 biblioteca_usuario <- file.path(Sys.getenv("LOCALAPPDATA"), "R", "win-library", version_biblioteca)
@@ -57,7 +58,7 @@ if (getRversion() < "4.2.0") stop("enemduR requiere R >= 4.2.0.")
 # rlang: manejo de errores del paquete.
 # survey: estimacion con UPM, estrato y pesos; errores e intervalos.
 # tibble: tablas de salida del paquete.
-# readxl: lectura de los dos Excel cantonales y de diccionarios.
+# readxl: lectura del Excel de poblacion cantonal.
 # writexl: exportacion de las tablas finales como Excel.
 # dplyr, tidyr, purrr: manipulacion de tablas con el pipe %>%.
 dependencias <- c("glue", "haven", "janitor", "readr", "rlang", "survey", "tibble", "readxl", "writexl", "dplyr", "tidyr", "purrr")
@@ -83,7 +84,7 @@ if (!requireNamespace("enemduR", quietly = TRUE)) {
 }
 if (!requireNamespace("enemduR", quietly = TRUE)) stop("No se pudo instalar enemduR.")
 library(enemduR)  # calcula el indicador ponderado con el diseno de la ENEMDU
-library(readxl)   # lee los Excel cantonales
+library(readxl)   # lee el Excel de poblacion cantonal
 library(readr)    # lee los CSV de las bases anuales
 library(survey)   # diseno muestral: errores estandar e intervalos
 library(tibble)   # tablas de consola
@@ -106,25 +107,25 @@ mostrar_etapa("3. Paquete analitico cargado", data.frame(paquete = "enemduR",
 # 4.1 DESEMPLEO GENERAL: REGLAS YA IMPLEMENTADAS EN enemduR
 #   100 * sum(w_i * I(condact en 7,8)) / sum(w_i * I(condact en 1,...,8))
 #   condact 1:6=ocupados; 7:8=desempleados; 1:8=PEA
-#   El registro del paquete fija el universo laboral de 15 anios o mas
+#   El registro del paquete fija el universo laboral de 15 anios o mas.
 #   Se usa enemdu_build_labor_flags(), la misma clasificacion que utiliza enemdu_kpi_employment().
-#   Luego se estima su proporcion en la PEA con enemdu_survey_proportion() para no calcular otras tasas innecesarias
-#   No se reconstruye condact desde preguntas crudas
+#   Luego se estima su proporcion en la PEA con enemdu_survey_proportion() para no calcular otras tasas innecesarias.
+#   No se reconstruye condact desde preguntas crudas.
 #
 # 4.2 POBREZA POR INGRESOS: CLASIFICACION DEL PAQUETE Y RUTA DE ESTE ANALISIS
-#   El paquete define pobre = I(ingreso per capita < linea de pobreza explicita)
-#   Funciones: enemdu_build_poverty_flags() y enemdu_kpi_income_poverty()
+#   El paquete define pobre = I(ingreso per capita < linea de pobreza explicita).
+#   Funciones: enemdu_build_poverty_flags() y enemdu_kpi_income_poverty().
 #   En estas bases ya existe pobreza, entregada por INEC: 1=pobre, 0=no pobre.
 #   ESTE SCRIPT usa esa variable, no recalcula lineas ni el ingreso:
-#   100 * sum(w_i * pobreza_i) / sum(w_i), en registros con pobreza 0/1
-#   El denominador se estima con la ENEMDU
+#   100 * sum(w_i * pobreza_i) / sum(w_i), en registros con pobreza 0/1.
+#   El denominador se estima con la ENEMDU.
 #
 # 4.3 INASISTENCIA 12-17: ADAPTACION PROPIA CON ESTIMADOR DEL PAQUETE
 #   100 * sum(w_i * I(12<=edad<=17 y p07=2)) /
 #         sum(w_i * I(12<=edad<=17 y p07 en 1,2)).
 #   Equivale a (total adolescente - asistentes)/total adolescente *100 cuando todas las respuestas son conocidas.
 #   NA no se convierte en no asistencia.
-#   No es 100 menos tasa neta de asistencia a secundaria: no exigimos nivel.
+#   No es 100 menos tasa neta de asistencia a secundaria: no se exige nivel educativo.
 #   Edad=p03; asistencia=p07; codigos 1=si y 2=no, contrastados con formulario.
 #
 # 4.4 NBI ADOLESCENTE: CONSTRUCCION DEL PAQUETE + SUBPOBLACION PROPIA
@@ -136,11 +137,13 @@ mostrar_etapa("3. Paquete analitico cargado", data.frame(paquete = "enemduR",
 #     comp4: presencia de un nino de 6-12 que no asiste a clases
 #     comp5: jefatura con <=2 anios de escolaridad aproximada y miembros/ocupados >3.
 #     Sin ocupados, el cociente se trata como infinito.
-#   El paquete suma knbi=comp1+...+comp5 y define nbi=I(knbi>=1)
-#   Si falta un componente, enemdu_build_nbi_flags() deja NBI como NA
+#   El paquete suma knbi=comp1+...+comp5 y define nbi=I(knbi>=1).
+#   Si falta un componente, enemdu_build_nbi_flags() deja NBI como NA.
 #   Con esos componentes, el indicador se calcula como:
 #   100 * sum(w_i * I(12<=edad<=17) * nbi_i) /
-#         sum(w_i), sobre toda la poblacion del canton-anio
+#         sum(w_i * I(12<=edad<=17)), en adolescentes con NBI clasificado
+#   Es la formula de personas pobres por NBI del INEC (2024c, p. 1) aplicada al grupo de 12 a 17 anios.
+#   La ficha calcula el indicador por subgrupos con el denominador del propio subgrupo (INEC, 2024c, pp. 5 y 18).
 #   Se usan enemdu_join_nbi_sources(), enemdu_build_nbi_components() y enemdu_build_nbi_flags().
 #   El perfil disponible es enemdu_2025_anual.
 #   Escolaridad de la jefatura (comp5): correccion propia.
@@ -151,30 +154,29 @@ mostrar_etapa("3. Paquete analitico cargado", data.frame(paquete = "enemduR",
 #     5 Educacion Basica -> p10b     6 Secundaria -> 6 + p10b
 #     7 Media/Bachillerato -> 10 + p10b     8, 9 y 10 -> 12 + p10b
 #   comp5 = 1 si la jefatura tiene 2 o menos anios y hay mas de 3 personas por ocupado.
-#   La conversion a anios es elaboracion propia; la regla es la del INEC (2025b, Anexo 2, Tabla 1).
+#   La conversion a anios es elaboracion propia; la regla es la del INEC (2026d, Anexo 2, Tabla 1, p. 14).
 #   El perfil de 2025 se aplica a 2021-2024.
 #   Los codigos se compararon con los formularios de dic-2021, abr-2022, abr-2023, feb-2024, dic-2024 y oct-2025.
-#   El adolescente con NBI desconocido queda NA y se omite del calculo; el canton se conserva.
-#   El denominador es la poblacion total del canton-anio.
+#   El adolescente con NBI desconocido queda NA y se omite del numerador y del denominador, como en la sintaxis de la ficha (INEC, 2024c, pp. 12-13); el canton se conserva.
+#   El denominador son los adolescentes de 12 a 17 anios del canton-anio.
 #
 # 4.5 MONOPARENTALIDAD: FORMULA EXTERNA + APROXIMACION PROPIA
 #   Referencia publicada CDC/ATSDR, SVI 2018, pagina 15, EP_SNGPNT:
 #   100 * hogares monoparentales con hijos <18 / total de hogares.
 #   https://www.atsdr.cdc.gov/place-health/media/pdfs/2024/08/SVI2018Documentation_01192022_1.pdf#page=15
 #   enemduR NO implementa esa clasificacion.
-#   Nuestro proxy observable usa:
+#   El proxy observable usa:
 #   jefatura (p04=1), ningun conyuge residente (p04=2) y algun hijo/a (p04=3) menor de 18.
 #   Se permiten otros convivientes.
 #   Una fila y un peso por hogar.
 #   100 * sum(w_h * proxy_h) / sum(w_h), en hogares clasificables.
-
 #
-# 4.7 PRECISION Y SALIDA
+# 4.6 PRECISION Y SALIDA
 #   enemdu_survey_proportion() utiliza survey y enemdu_evaluate_precision().
-#   Conservamos SE, IC95, CV, n muestral, n expandida y diagnostico.
+#   Se conservan SE, IC95, CV, n muestral, n expandida y diagnostico.
 #   CV = SE/abs(estimacion); si estimacion=0, no se interpreta un CV definido.
 #   El paquete aproxima n efectiva con n/deff; si falta deff, utiliza n.
-#   Los intervalos son Wald; pueden salir de 0-100 y no se recortan a escondidas.
+#   Los intervalos son Wald; pueden salir de 0-100 y no se recortan.
 #   Una n expandida grande no reemplaza una muestra suficiente.
 #   Los cantones no son dominios de diseno garantizados.
 #   Ceros/unos muestrales se marcan sin_variacion_muestral, no certeza real.
@@ -200,7 +202,7 @@ validar_claves <- function(x) {
   if (any(!x$anio %in% 2021:2025)) stop("Anio fuera del intervalo solicitado.")
   invisible(TRUE)
 }
-# Reconocer encabezados sin exigir un orden ni columnas auxiliares de edad.
+# Lee la poblacion cantonal reconociendo los encabezados sin exigir un orden ni columnas auxiliares de edad.
 leer_poblacion_panel <- function(fp) {
   p <- as.data.frame(readxl::read_excel(fp, sheet = "Total_adolescente"))
   originales <- names(p)
@@ -237,7 +239,7 @@ leer_poblacion_panel <- function(fp) {
 
 # 5.4 Lee el catalogo territorial; no incorpora poblacion ni conteos a los indicadores.
 leer_territorios <- function(raiz) {
-  fp <- file.path(raiz, "DATAS_PROCESADAS", "poblacion_cantonal_costa_total_12_17_2021_2025.xlsx")
+  fp <- file.path(raiz, "DATAS_PROCESADAS", "01_POBLACION", "poblacion_cantonal_costa_total_12_17_2021_2025.xlsx")
   p <- leer_poblacion_panel(fp)
   as.data.frame(p[, c("anio", "codigo_provincia", "provincia", "codigo_canton", "canton")])
 }
@@ -353,10 +355,11 @@ estimar_panel <- function(d, valor, indicador, objetivo, anio, estado_metodo) {
   # Inasistencia: sin adolescentes 12-17 con p07=1 o 2 no hay denominador.
   # Pobreza por ingresos: sin personas con pobreza=0 o 1 no hay denominador.
   # Monoparentalidad: sin hogares clasificables por el proxy no hay denominador.
+  # NBI adolescente: sin adolescentes 12-17 con NBI clasificado no hay denominador.
   # La ausencia de registros no demuestra ausencia del fenomeno en el canton.
-  # NBI: no lleva regla de denominador aqui; el adolescente sin dato se omite.
   revisar_denominador <- indicador %in% c("desempleo_general",
-                                          "inasistencia_12_17", "pobreza_ingresos", "monoparental_jefatura_aproximacion")
+                                          "inasistencia_12_17", "pobreza_ingresos", "monoparental_jefatura_aproximacion",
+                                          "nbi_adolescentes_12_17")
   for (k in seq_len(nrow(salida))) {
     ix <- d$codigo_canton == salida$codigo_canton[k] &
       is.finite(d[[valor]]) & is.finite(d$fexp) & d$fexp > 0
@@ -400,7 +403,7 @@ calcular_anio_panel <- function(fuente, objetivo, anio) {
   p$desempleo_panel <- ifelse(p$labor_pea == 1, p$labor_desempleo, NA_integer_)
   # Utiliza la clasificacion entregada por INEC. No reconstruye ingreso/lineas.
   p$pobreza_panel <- ifelse(p$pobreza %in% c(0, 1), p$pobreza, NA_real_)
-  # Candidato de NBI del paquete: no se certifica su perfil ni su traslado historico.
+  # Componentes del NBI con el perfil enemdu_2025_anual del paquete (seccion 4.4).
   p <- enemdu_build_nbi_components(p, profile = "enemdu_2025_anual", strict = TRUE)
   # comp5 con la escolaridad corregida (seccion 4.4).
   anios_estudio <- ifelse(p$p10a %in% c(1, 3), 0,
@@ -415,15 +418,15 @@ calcular_anio_panel <- function(fuente, objetivo, anio) {
   stopifnot(!anyNA(anios_jefatura), !anyNA(personas_por_ocupado))
   p$comp5 <- as.integer(anios_jefatura <= 2 & personas_por_ocupado > 3)
   p <- enemdu_build_nbi_flags(p)
-  p$nbi_adolescente <- ifelse(is.na(p$p03), NA_integer_, ifelse(edad_ok, p$nbi, 0L))
-  # El adolescente sin NBI queda NA y se omite del calculo (denominador total).
+  p$nbi_adolescente <- ifelse(edad_ok, p$nbi, NA_integer_)
+  # Solo los adolescentes 12-17 con NBI clasificado entran al calculo; el adolescente sin NBI queda NA y se omite.
   # El canton se conserva; su faltante se informa en muestra_R.
   h <- clasificar_jefatura(p)
   bloques <- list(
     estimar_panel(p, "inasistencia", "inasistencia_12_17", objetivo, anio, "derivado_p03_p07_codigos_1_2"),
     estimar_panel(p, "desempleo_panel", "desempleo_general", objetivo, anio, "flags_laborales_enemduR_condact"),
     estimar_panel(p, "pobreza_panel", "pobreza_ingresos", objetivo, anio, "clasificacion_pobreza_INEC"),
-    estimar_panel(p, "nbi_adolescente", "adolescentes_nbi_sobre_total_provisional", objetivo, anio,
+    estimar_panel(p, "nbi_adolescente", "nbi_adolescentes_12_17", objetivo, anio,
                   if (anio == 2025) "perfil_enemdu_2025_escolaridad_ajustada" else "perfil_enemdu_2025_aplicado_2021_2024"),
     estimar_panel(h, "mono", "monoparental_jefatura_aproximacion", objetivo, anio, "aproximacion_jefatura_hogar")
   )
@@ -453,7 +456,7 @@ calcular_anio_panel <- function(fuente, objetivo, anio) {
 if (!exists("anios_panel")) anios_panel <- 2021:2025
 if (!exists("exportar_tabla")) exportar_tabla <- TRUE
 stopifnot(all(anios_panel %in% 2021:2025))
-carpeta_salida <- file.path(raiz_tesis, "DATAS_PROCESADAS")
+carpeta_salida <- file.path(raiz_tesis, "DATAS_PROCESADAS", "03_INDICADORES_DIRECTOS")
 dir.create(carpeta_salida, recursive = TRUE, showWarnings = FALSE)
 opciones_encuesta <- options(survey.lonely.psu = "adjust", survey.adjust.domain.lonely = TRUE)
 poblacion_cantonal <- leer_territorios(raiz_tesis) %>%
@@ -479,7 +482,7 @@ datos_extraidos <- do.call(rbind, Map(\(d, a) agregar_anio(d$personas, a), datos
 vivienda_extraida <- do.call(rbind, Map(\(d, a) agregar_anio(d$vivienda, a), datos_por_anio, anios_panel))
 
 # 8. CONSTRUCCION Y ESTIMACION DE INDICADORES ---------------------------------
-# Conceptos, variables y formulas: ver 4.1-4.7. Sin filtro de tamano de muestra:
+# Conceptos, variables y formulas: ver 4.1-4.6. Sin filtro de tamano de muestra:
 # todo canton-anio queda en la tabla; si no hay denominador, el indicador es NA.
 resultados_por_anio <- anios_panel %>%
   set_names() %>%
@@ -500,11 +503,11 @@ datos_con_calculos <- do.call(rbind, Map(\(d, a) agregar_anio(d$personas_calcula
 hogares_con_calculos <- do.call(rbind, Map(\(d, a) agregar_anio(d$hogares_calculados, a), resultados_por_anio, anios_panel))
 muestra_R <- resultados_por_anio %>% map(\(x) x$muestra) %>% list_rbind()
 
-# Hogares y personas encuestados por provincia, canton y anio.
+# Hogares y personas encuestados por provincia, canton y anio, solo en los 86 cantones del estudio.
 muestra_por_canton <- datos_con_calculos %>%
   group_by(anio, codigo_canton) %>%
   summarise(hogares = n_distinct(id_hogar), personas = n(), .groups = "drop") %>%
-  left_join(distinct(poblacion_cantonal, codigo_canton, provincia, canton), by = "codigo_canton")
+  inner_join(distinct(poblacion_cantonal, codigo_canton, provincia, canton), by = "codigo_canton")
 mostrar_etapa("8. Totales por provincia y anio", muestra_por_canton %>%
                 group_by(provincia, anio) %>%
                 summarise(cantones = n(), hogares = sum(hogares), personas = sum(personas), .groups = "drop"))
@@ -521,7 +524,7 @@ mostrar_etapa("8. Personas por canton y anio", muestra_por_canton %>%
 # Porcentajes e intervalos en 0-100; error estandar en puntos porcentuales;
 # CV en porcentaje (100 * SE / estimacion), indefinido si la estimacion es 0.
 # muestra_denominador = registros validos del denominador de cada indicador:
-#   PERSONAS en inasistencia (adolescentes 12-17 con p07 = 1 o 2), desempleo (PEA), pobreza (personas con pobreza 0 o 1) y NBI (personas del canton-anio; se omiten los adolescentes sin dato de NBI).
+#   PERSONAS en inasistencia (adolescentes 12-17 con p07 = 1 o 2), desempleo (PEA), pobreza (personas con pobreza 0 o 1) y NBI (adolescentes 12-17 con NBI clasificado).
 #   HOGARES en monoparentalidad (una fila por hogar clasificable).
 estimadores <- resultados_por_anio %>%
   map(\(x) x$indicadores %>%
@@ -556,11 +559,9 @@ mostrar_etapa("8. Estimadores originales", estimadores %>%
 # Se evalua la calidad de cada estimacion directa canton-anio. Criterios:
 # denominador >= 60, grados de libertad >= 9 y error estandar menor o igual al maximo tolerable, con p en escala 0-1:
 #   raiz_cubica(p^2) / 9 si p < 0.5;  raiz_cubica((1 - p)^2) / 9 si p >= 0.5.
-# Fuente: INEC (2025), Aproximacion metodologica para la evaluacion de la precision de la inferencia estadistica en encuestas de hogares con disenos complejos, pp. 22-23.
+# Fuente: INEC (2025a), Aproximacion metodologica para la evaluacion de la precision de la inferencia estadistica en encuestas de hogares con disenos complejos, pp. 22-23.
 # Un error estandar de cero (menor a 1e-10 pp) no cumple: significa falta de variacion en la muestra, no precision.
-# Solo marcan; no excluyen filas.
-# Estas marcas describen la calidad de cada estimacion directa.
-# No excluye ningun canton-anio.
+# Las marcas solo describen la calidad de cada estimacion directa; no excluyen ningun canton-anio.
 estimadores <- estimadores %>%
   mutate(error_maximo_tolerable_pp =
            100 * pmin(valor_pct / 100, 1 - valor_pct / 100)^(2 / 3) / 9,
@@ -585,7 +586,7 @@ nombres_indicadores <- c(
   inasistencia_12_17 = "inasistencia_12_17_pct",
   desempleo_general = "desempleo_pct",
   pobreza_ingresos = "pobreza_ingresos_pct",
-  adolescentes_nbi_sobre_total_provisional = "adolescentes_nbi_sobre_total_provisional_pct",
+  nbi_adolescentes_12_17 = "nbi_adolescentes_12_17_pct",
   monoparental_jefatura_aproximacion = "monoparental_jefatura_aproximacion_pct")
 columnas_indicadores <- unname(nombres_indicadores)
 claves_territorio <- c("anio", "codigo_provincia", "provincia", "codigo_canton", "canton")
@@ -605,9 +606,9 @@ mostrar_etapa("Disponibilidad y ceros por indicador",
               resumir_indicadores_consola(indicadores_agregados, columnas_indicadores))
 if (isTRUE(exportar_tabla)) {
   writexl::write_xlsx(list(Indicadores = indicadores_agregados),
-                      file.path(carpeta_salida, "construccion_indicadores_factores.xlsx"))
+                      file.path(carpeta_salida, "indicadores_directos.xlsx"))
   mostrar_etapa("Excel guardado", tibble(
-    archivo = "construccion_indicadores_factores.xlsx", filas = nrow(indicadores_agregados)))
+    archivo = "indicadores_directos.xlsx", filas = nrow(indicadores_agregados)))
 }
 
 # 10. ESTIMACIONES ORIGINALES EN EXCEL ----------------------------------------

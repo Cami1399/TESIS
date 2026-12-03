@@ -1,10 +1,16 @@
 # ============================================================================
 # DATA MAESTRA: UNION DE INDICADORES FAY-HERRIOT, POBLACION Y CONTEO
-# Los indicadores provienen de ESTIMACION_AREAS_PEQUENAS_MODELO_FH.R
-# (indicadores_fay_herriot.xlsx): estimaciones ajustadas para los 430 canton-anio,
-# incluidos los canton-anio sin muestra (valor sintetico), por lo que no tienen NA.
+# Une, por canton y anio, los cinco indicadores, la poblacion de 12 a 17 anios y el conteo de aprehensiones.
+# Entradas en DATAS_PROCESADAS:
+#   05_FAY_HERRIOT/indicadores_fay_herriot.xlsx (ESTIMACION_AREAS_PEQUENAS_MODELO_FH.R): estimaciones para los 430 canton-anio,
+#     incluidos los canton-anio sin muestra (valor sintetico), por lo que no tienen NA.
+#   01_POBLACION/poblacion_cantonal_costa_total_12_17_2021_2025.xlsx (SCRIP_POBLACION_CANTONAL.R).
+#   02_APREHENSIONES/Conteo_cantonal_2021_2025.xlsx (SCRIP_CONTEO_CANTONAL.R).
+# Salida: DATAS_PROCESADAS/06_DATA_MAESTRA/Data_maestra_cantonal.xlsx.
 # ============================================================================
-# Salidas de seguimiento: solo consola; no altera ni filtra datos.
+
+# 0. FUNCIONES DE APOYO ---------------------------------------------------------
+# Salidas de seguimiento: solo consola; no alteran ni filtran datos.
 mostrar_etapa <- function(titulo, tabla = NULL) {
   cat("\n", titulo, "\n", sep = "")
   if (!is.null(tabla)) print(as.data.frame(tabla), row.names = FALSE)
@@ -27,13 +33,14 @@ resumir_filas_consola <- function(tabla) {
 
 raiz_tesis <- "C:/Users/camil/OneDrive/Desktop/TESIS"
 carpeta_datos <- file.path(raiz_tesis, "DATAS_PROCESADAS")
+carpeta_salida <- file.path(carpeta_datos, "06_DATA_MAESTRA")
 for (paquete in c("readxl", "writexl")) {
   if (!requireNamespace(paquete, quietly = TRUE)) stop("Instale el paquete: ", paquete)
 }
 if (!exists("exportar_tabla")) exportar_tabla <- TRUE
-# 5.1 Combina canton y anio para unir tablas sin depender del orden.
+# Combina canton y anio para unir tablas sin depender del orden.
 clave_panel <- function(x) paste(x$codigo_canton, x$anio, sep = "_")
-# 5.2 Valida codigos y conserva ceros iniciales.
+# Valida codigos y conserva ceros iniciales.
 codigo_dpa <- function(x, ancho) {
   x <- trimws(as.character(x))
   if (anyNA(x) || any(!grepl("^[0-9]+$", x)) || any(nchar(x) > ancho)) {
@@ -41,13 +48,13 @@ codigo_dpa <- function(x, ancho) {
   }
   sprintf(paste0("%0", ancho, "d"), as.integer(x))
 }
-# 5.3 Rechaza claves duplicadas y anios fuera del intervalo.
+# Rechaza claves duplicadas y anios fuera del intervalo.
 validar_claves <- function(x) {
   if (anyNA(x$anio) || anyDuplicated(clave_panel(x))) stop("Clave canton-anio ausente o duplicada.")
   if (any(!x$anio %in% 2021:2025)) stop("Anio fuera del intervalo solicitado.")
   invisible(TRUE)
 }
-# Reconocer encabezados sin exigir un orden ni columnas auxiliares de edad.
+# Lee la poblacion y reconoce sus encabezados sin exigir un orden ni las columnas de 12 a 14 y de 15 a 17 anios.
 leer_poblacion_panel <- function(fp) {
   p <- as.data.frame(readxl::read_excel(fp, sheet = "Total_adolescente"))
   originales <- names(p)
@@ -74,7 +81,7 @@ leer_poblacion_panel <- function(fp) {
   stopifnot(is.numeric(p$poblacion_12_17),
             all(is.finite(p$poblacion_12_17) & p$poblacion_12_17 > 0),
             all(substr(p$codigo_canton, 1, 2) == p$codigo_provincia))
-  # Comprobar la suma solo si el archivo incluye ambos grupos auxiliares.
+  # La suma de 12 a 14 y de 15 a 17 anios se comprueba solo si el archivo trae las dos columnas.
   if (all(c("poblacion_12_14", "poblacion_15_17") %in% names(p))) {
     stopifnot(all(is.finite(p$poblacion_12_14)), all(is.finite(p$poblacion_15_17)),
               all(abs(p$poblacion_12_17 - p$poblacion_12_14 - p$poblacion_15_17) < 1e-6))
@@ -82,10 +89,11 @@ leer_poblacion_panel <- function(fp) {
   p
 }
 
+# Lee la poblacion y el conteo de aprehensiones y comprueba sus claves.
 leer_insumos_cantonales <- function(raiz) {
-  p <- leer_poblacion_panel(file.path(raiz, "DATAS_PROCESADAS",
+  p <- leer_poblacion_panel(file.path(raiz, "DATAS_PROCESADAS", "01_POBLACION",
                                       "poblacion_cantonal_costa_total_12_17_2021_2025.xlsx"))
-  c <- as.data.frame(readxl::read_excel(file.path(raiz, "DATAS_PROCESADAS",
+  c <- as.data.frame(readxl::read_excel(file.path(raiz, "DATAS_PROCESADAS", "02_APREHENSIONES",
                                                   "Conteo_cantonal_2021_2025.xlsx"), sheet = "Sheet1"))
   requeridas <- c("anio", "codigo_provincia", "provincia", "codigo_canton", "canton", "total_aprehensiones")
   if (!all(requeridas %in% names(c))) stop("Faltan columnas del conteo: ", paste(setdiff(requeridas, names(c)), collapse = ", "))
@@ -99,16 +107,15 @@ leer_insumos_cantonales <- function(raiz) {
 }
 
 # 1. LEER LOS INDICADORES AJUSTADOS CON FAY-HERRIOT ---------------------------
-# Antes se leian las estimaciones directas (construccion_indicadores_factores.xlsx),
-# que tienen NA en los canton-anio sin muestra; la tabla maestra usa las de Fay-Herriot.
-archivo_factores <- file.path(carpeta_datos, "indicadores_fay_herriot.xlsx")
+# Se usan las estimaciones de Fay-Herriot porque cubren los 430 canton-anio; las directas (indicadores_directos.xlsx) quedan en NA en los canton-anio sin muestra.
+archivo_factores <- file.path(carpeta_datos, "05_FAY_HERRIOT", "indicadores_fay_herriot.xlsx")
 if (!file.exists(archivo_factores)) stop("Ejecute primero ESTIMACION_AREAS_PEQUENAS_MODELO_FH.R.")
 factores <- as.data.frame(readxl::read_excel(archivo_factores, sheet = "Indicadores_fay_herriot"))
 factores$codigo_canton <- codigo_dpa(factores$codigo_canton, 4)
 factores$codigo_provincia <- codigo_dpa(factores$codigo_provincia, 2)
 validar_claves(factores)
 columnas_indicadores <- c("inasistencia_12_17_pct", "desempleo_pct", "pobreza_ingresos_pct",
-                          "adolescentes_nbi_sobre_total_provisional_pct", "monoparental_jefatura_aproximacion_pct")
+                          "nbi_adolescentes_12_17_pct", "monoparental_jefatura_aproximacion_pct")
 stopifnot(all(columnas_indicadores %in% names(factores)),
           all(vapply(factores[, columnas_indicadores, drop = FALSE], function(x) all(is.finite(x)), logical(1))))
 mostrar_etapa("1. Indicadores Fay-Herriot leidos", data.frame(
@@ -120,8 +127,8 @@ mostrar_etapa("Insumos externos leidos y claves comprobadas", data.frame(
   base = c("Poblacion", "Conteos"), filas = c(nrow(insumos$poblacion), nrow(insumos$conteos))))
 
 # 2. EMPAREJAR POR CANTON Y ANIO ---------------------------------------------
-# Conservar como respaldo todas las filas del Excel de indicadores Fay-Herriot.
-# No se introducen territorios adicionales desde poblacion ni conteo.
+# Las filas de la union son las del Excel de indicadores Fay-Herriot.
+# No se agregan cantones que solo esten en la poblacion o en el conteo.
 j_poblacion <- match(clave_panel(factores), clave_panel(insumos$poblacion))
 j_conteo <- match(clave_panel(factores), clave_panel(insumos$conteos))
 tabla_maestra_sin_filtrar <- factores[, c("anio", "codigo_provincia", "provincia", "codigo_canton", "canton")]
@@ -137,8 +144,9 @@ mostrar_etapa("2. Resultado de la union antes de excluir", data.frame(
   sin_coincidencia_conteo = sum(is.na(j_conteo)),
   conteos_cero_registrados = sum(tabla_maestra_sin_filtrar$total_aprehensiones == 0, na.rm = TRUE)))
 mostrar_etapa("Primeras filas de la union", utils::head(tabla_maestra_sin_filtrar, 6))
-# 3. REVISAR COINCIDENCIAS: SIN NUEVO FILTRO MUESTRAL -------------------------
-# Un cero registrado en conteo es valido; una clave no encontrada queda NA.
+
+# 3. REVISAR COINCIDENCIAS ----------------------------------------------------
+# Un cero registrado en el conteo es valido; una clave no encontrada queda NA y su fila se excluye.
 revision_integracion_R <- factores[, c("anio", "codigo_provincia", "provincia", "codigo_canton", "canton")]
 revision_integracion_R$coincide_poblacion <- !is.na(j_poblacion)
 revision_integracion_R$coincide_conteo <- !is.na(j_conteo)
@@ -181,8 +189,9 @@ resumen_cantones_R <- aggregate(anio ~ codigo_provincia + provincia + codigo_can
 names(resumen_cantones_R)[5] <- "registros_canton_anio"
 print(resumen_cantones_R, row.names = FALSE)
 
-# EXPORTAR UNICAMENTE LA DATA MAESTRA FILTRADA -------------------------------
-archivo_salida <- file.path(carpeta_datos, "Data_maestra_cantonal.xlsx")
+# 5. EXPORTACION DE LA DATA MAESTRA -------------------------------------------
+dir.create(carpeta_salida, recursive = TRUE, showWarnings = FALSE)
+archivo_salida <- file.path(carpeta_salida, "Data_maestra_cantonal.xlsx")
 writexl::write_xlsx(list(Data_maestra_cantonal = tabla_maestra_limpia),
                     path = archivo_salida)
 mostrar_etapa("Data maestra cantonal exportada", data.frame(
@@ -192,10 +201,10 @@ mostrar_etapa("Data maestra cantonal exportada", data.frame(
 
 tabla_maestra_limpia
 
-# ----------------------------------------------------------
-# REVISION EN RSTUDIO: PIVOTE DESDE tabla_maestra_limpia
-  anios_revision <- 2021:2025
-columnas_indicadores <- c("inasistencia_12_17_pct", "desempleo_pct", "pobreza_ingresos_pct", "adolescentes_nbi_sobre_total_provisional_pct", "monoparental_jefatura_aproximacion_pct")
+# 6. REVISION EN RSTUDIO --------------------------------------------------------
+# 6.1 Pivote: una fila por canton e indicador y una columna por anio.
+anios_revision <- 2021:2025
+columnas_indicadores <- c("inasistencia_12_17_pct", "desempleo_pct", "pobreza_ingresos_pct", "nbi_adolescentes_12_17_pct", "monoparental_jefatura_aproximacion_pct")
 cantones_revision <- unique(tabla_maestra_limpia[, c("codigo_provincia", "provincia", "codigo_canton", "canton")])
 cantones_revision <- cantones_revision[order(cantones_revision$codigo_provincia, cantones_revision$codigo_canton), ]
 tabla_indicadores_pivote <- do.call(rbind, lapply(columnas_indicadores, function(indicador_actual) {
@@ -209,12 +218,12 @@ tabla_indicadores_pivote <- do.call(rbind, lapply(columnas_indicadores, function
   bloque
 }))
 rownames(tabla_indicadores_pivote) <- NULL
-# 2. FILAS CON ALGUN CERO
+# 6.2 Filas con algun cero.
 valores_anuales <- as.matrix(tabla_indicadores_pivote[, as.character(anios_revision), drop = FALSE])
 tiene_cero <- rowSums(!is.na(valores_anuales) & valores_anuales == 0) > 0
 tabla_indicadores_con_ceros <- tabla_indicadores_pivote[tiene_cero, , drop = FALSE]
 rownames(tabla_indicadores_con_ceros) <- NULL
-# 3. VISUALIZAR
+# 6.3 Vista de las dos tablas (solo en una sesion interactiva).
 if (interactive()) {
   View(tabla_indicadores_pivote)
   View(tabla_indicadores_con_ceros)

@@ -3,14 +3,14 @@
 # Calcula los cinco indicadores para cada una de las siete provincias de la Costa y cada anio, con su error de muestreo y los criterios de precision del INEC.
 # Estas estimaciones sirven como referencia para revisar la concordancia de las estimaciones cantonales de Fay-Herriot con su provincia (ESTIMACION_AREAS_PEQUENAS_MODELO_FH.R, seccion 6.5).
 # La provincia se usa como referencia porque la ENEMDU anual es representativa para las 24 provincias del pais, mientras que el canton no es un dominio de la encuesta
-# (INEC, Diseno muestral ENEMDU anual enero-diciembre 2025, p. 9).
+# (INEC, 2025b, p. 9).
 # Los indicadores se construyen con las mismas funciones y reglas de INDICADORES_CANTONALES.R; solo cambia el dominio de estimacion, que pasa del canton a la provincia.
 # El error de muestreo se calcula como lo hace el INEC para la ENEMDU: tecnica del ultimo conglomerado con linealizacion de Taylor, declarando el diseno con la UPM,
-# el estrato y el factor de expansion (INEC, Diseno muestral ENEMDU anual enero-diciembre 2025, pp. 38-39).
+# el estrato y el factor de expansion (INEC, 2025b, pp. 38-39).
 # El intervalo de confianza del 95 % es la estimacion mas o menos t(0.975, grados de libertad) por su error estandar (INEC, 2025a, p. 13).
 # Orden de ejecucion: este script corre INDICADORES_CANTONALES.R sin exportar y despues estima por provincia; luego se corre ESTIMACION_AREAS_PEQUENAS_MODELO_FH.R.
 
-# Salida en DATAS_PROCESADAS: estimaciones_provinciales.xlsx, con dos hojas:
+# Salida en DATAS_PROCESADAS/03_INDICADORES_DIRECTOS: estimaciones_provinciales.xlsx, con dos hojas:
 #   Indicadores_provinciales: una fila por provincia y anio, con los cinco porcentajes en columnas.
 #   Estimadores_provinciales: una fila por indicador, provincia y anio, con el porcentaje, su precision y los criterios del INEC.
 
@@ -87,7 +87,7 @@ resultados_provinciales <- anios_panel %>%
       estimar_provincia(p, "inasistencia", "inasistencia_12_17", anio_actual),
       estimar_provincia(p, "desempleo_panel", "desempleo_general", anio_actual),
       estimar_provincia(p, "pobreza_panel", "pobreza_ingresos", anio_actual),
-      estimar_provincia(p, "nbi_adolescente", "adolescentes_nbi_sobre_total_provisional", anio_actual),
+      estimar_provincia(p, "nbi_adolescente", "nbi_adolescentes_12_17", anio_actual),
       estimar_provincia(h, "mono", "monoparental_jefatura_aproximacion", anio_actual))
     resultado <- suppressWarnings(bind_rows(bloques))
     mostrar_etapa(paste("2. Estimaciones provinciales", anio_actual),
@@ -159,7 +159,7 @@ mostrar_etapa("4. Comprobacion con las estimaciones cantonales", tibble(
 
 # 5. INDICADORES PROVINCIALES EN FORMATO ANCHO ---------------------------------
 
-# Una fila por provincia y anio, con los cinco porcentajes en columnas (los nombres de las columnas son los de construccion_indicadores_factores.xlsx).
+# Una fila por provincia y anio, con los cinco porcentajes en columnas (los nombres de las columnas son los de indicadores_directos.xlsx).
 indicadores_provinciales <- estimadores_provinciales %>%
   mutate(columna = unname(nombres_indicadores[indicador])) %>%
   select(anio, codigo_provincia, provincia, columna, valor_pct) %>%

@@ -1,6 +1,7 @@
 ## LIMPIEZA DE DATOS - DETENIDOS/APREHENDIDOS PM ----
 # Fuente: Ministerio del Interior, detenidos/aprehendidos PM 2019-2025.
-# Poblacion de analisis: adolescentes (12-17 anios), region Costa, 2021-2025.
+# Poblacion de analisis: adolescentes (12-17 anios) aprehendidos en la region Costa, 2021-2025.
+# Salida: DATAS_PROCESADAS/02_APREHENSIONES/Data_Adolescentes_2021_2025_COSTA.xlsx, que usan SCRIP_CONTEO_CANTONAL.R y VISUALIZACIONES.R.
 
 
 # ============================================================ #
@@ -66,16 +67,11 @@ Data_Adolescentes_2021_2025_COSTA %>%
 library(tidyr)
 library(stringr)
 
-##  2.2 Carga de datos anterior (DESACTIVADA) -----
-# Data_Adolescentes_2021_2025_COSTA ahora se crea en la SECCION 1 (filtrado desde la base original).
-# ruta <- "/cloud/project/DATAS/Data_Adolescentes_2021_2025_COSTA.xlsx"
-# Data_Adolescentes_2021_2025_COSTA <- read_excel(ruta)
-
-##  2.3 Vista de la base filtrada -----
+##  2.2 Vista de la base filtrada -----
 Data_Adolescentes_2021_2025_COSTA
 
 
-##  2.4 Categorias unicas a un archivo .TXT -----
+##  2.3 Categorias unicas a un archivo .TXT -----
 # Sirve para revisar ortografia y categorias repetidas antes de limpiar.
 
 library(dplyr)
@@ -118,7 +114,7 @@ sink()
 cat("\n[Éxito] Se ha generado el archivo 'categorias_unicas_dataset.txt' en tu directorio de trabajo.\n")
 
 
-##  2.5 Visualizacion exploratoria inicial completa -----
+##  2.4 Visualizacion exploratoria inicial completa -----
 
 library(dplyr)
 library(ggplot2)
@@ -244,7 +240,7 @@ print(graficos[["presunta_infraccion"]])
 dev.off()
 
 
-##  2.6 Diagnostico inicial -----
+##  2.5 Diagnostico inicial -----
 dim(Data_Adolescentes_2021_2025_COSTA)
 
 # NA reales por columna.
@@ -374,122 +370,6 @@ data_limpia <- Data_Adolescentes_2021_2025_COSTA
 # ============================================================ #
 # SECCION 4: LIMPIEZA -----
 # ============================================================ #
-data_limpia <- Data_Adolescentes_2021_2025_COSTA
-
-## 4.1 Estandarizar texto -----
-# Quita espacios sobrantes, pasa a mayusculas y "" -> NA.
-# Latitud y longitud quedan excluidas.
-
-data_limpia <- data_limpia %>%
-  mutate(across(where(is.character) & !any_of(c("latitud", "longitud")),
-                ~ .x %>% str_squish() %>% str_to_upper() %>% na_if("")))
-
-# Error de digitacion detectado en 'lugar'
-data_limpia <- data_limpia %>%
-  mutate(lugar = recode(lugar, "CENTRO INFANTILE" = "CENTRO INFANTIL"))
-
-## 4.2 Valores faltantes -----
-# SIN_DATO y SE_DESCONOCE se unifican en "SE_DESCONOCE".
-# NO_APLICA se mantiene como categoria.
-# Latitud y longitud quedan excluidas.
-
-marcadores_faltante <- c("SIN_DATO", "SIN DATO", "S/D", "SD",
-                         "SE DESCONOCE", "SE_DESCONOCE", "NULL", "NA", "N/A")
-
-data_limpia <- data_limpia %>%
-  mutate(across(where(is.character) & !any_of(c("latitud", "longitud")),
-                ~ replace(.x, is.na(.x) | .x %in% marcadores_faltante, "SE_DESCONOCE")))
-
-# % de faltantes por variable
-data_limpia %>%
-  summarise(across(everything(), ~ sum(.x %in% "SE_DESCONOCE"))) %>%
-  pivot_longer(everything(), names_to = "variable", values_to = "n_faltantes") %>%
-  mutate(pct = round(100 * n_faltantes / nrow(data_limpia), 2)) %>%
-  filter(n_faltantes > 0) %>%
-  arrange(desc(n_faltantes)) %>%
-  print(n = Inf)
-
-## 4.3 Formatos -----
-# Latitud y longitud no se transforman.
-
-data_limpia <- data_limpia %>%
-  mutate(
-    across(starts_with("codigo_"), as.character),
-    edad = as.integer(edad),
-    anio = as.integer(anio),
-    fecha_detencion_aprehension = as.Date(fecha_detencion_aprehension),
-    hora_detencion_aprehension  = hms::as_hms(hora_detencion_aprehension)
-  )
-
-## 4.4 Filas repetidas -----
-# Se eliminan copias extra de filas identicas en TODAS las columnas.
-
-cat("Filas antes:", nrow(data_limpia), "\n")
-cat("Copias extra:", nrow(data_limpia) - nrow(distinct(data_limpia)), "\n")
-
-# Para revisar cuales son
-filas_repetidas <- data_limpia %>%
-  group_by(across(everything())) %>%
-  filter(n() > 1) %>%
-  ungroup()
-
-data_limpia <- data_limpia %>% distinct()
-
-cat("Filas después:", nrow(data_limpia), "\n")
-
-## 4.5 Verificacion de la limpieza -----
-anyDuplicated(data_limpia)
-sapply(select(data_limpia, where(is.character)), n_distinct)
-
-## 4.6 Factores y ordered factor (DESPUES de la limpieza) -----
-# Las coordenadas conservan su formato original y no pasan a factor.
-
-# 1. Grupos
-fac_codigo   <- names(data_limpia)[str_starts(names(data_limpia), "codigo_")]
-fac_entero   <- c("edad", "anio")
-fac_coordenadas <- c("latitud", "longitud")
-fac_ordinal  <- "nivel_de_instruccion"
-fac_tiempo   <- c("fecha_detencion_aprehension", "hora_detencion_aprehension")
-fac_control  <- "iccs_formato_valido"
-
-# Nominales = todas las demas
-fac_nominal <- setdiff(names(data_limpia),
-                       c(fac_codigo, fac_entero, fac_coordenadas,
-                         fac_ordinal, fac_tiempo, fac_control))
-
-# 2. Orden de las categorias del nivel de instruccion
-fac_niveles_instruccion <- c("EDUCACIÓN INICIAL",
-                             "EDUCACIÓN GENERAL BÁSICA",
-                             "BACHILLERATO",
-                             "TERCER NIVEL TÉCNICO-TECNOLÓGICO Y DE GRADO",
-                             "CUARTO NIVEL O DE POSGRADO")
-
-# 3. Control de categorias no incluidas en los niveles
-setdiff(unique(data_limpia$nivel_de_instruccion), fac_niveles_instruccion)
-
-# 4. Conversion
-data_limpia <- data_limpia %>%
-  mutate(
-    nivel_de_instruccion_txt = nivel_de_instruccion,
-    
-    across(all_of(fac_nominal), as.factor),
-    
-    nivel_de_instruccion = factor(nivel_de_instruccion,
-                                  levels  = fac_niveles_instruccion,
-                                  ordered = TRUE)
-  )
-# 5. Verificacion
-data.frame(variable = names(data_limpia),
-           clase    = sapply(data_limpia, function(x) paste(class(x), collapse = " / ")),
-           row.names = NULL)
-
-levels(data_limpia$nivel_de_instruccion)
-table(data_limpia$nivel_de_instruccion, useNA = "ifany")
-
-
-# ============================================================ #
-# SECCION 4: LIMPIEZA -----
-# ============================================================ #
 
 data_limpia <- Data_Adolescentes_2021_2025_COSTA
 
@@ -573,7 +453,7 @@ data_limpia <- data_limpia %>% distinct()
 cat("Filas después:", nrow(data_limpia), "\n")
 
 ## 4.5 Verificacion de la limpieza -----
-# Las categorias unicas se pueden volver a exportar con el bucle sink() de 2.4, apuntando a 'data_limpia' en lugar de Data_Adolescentes_2021_2025_COSTA.
+# Las categorias unicas se pueden volver a exportar con el bucle sink() de 2.3, apuntando a 'data_limpia' en lugar de Data_Adolescentes_2021_2025_COSTA.
 
 anyDuplicated(data_limpia)  # Debe dar 0: ya no hay filas identicas repetidas.
 sapply(select(data_limpia, where(is.character)), n_distinct)
@@ -676,7 +556,8 @@ if (!require("writexl")) install.packages("writexl")
 library(writexl)
 
 # 2. Carpeta de destino (en R se usan "/" en lugar de "\")
-carpeta_salida <- "C:/Users/camil/OneDrive/Desktop/TESIS/DATAS_PROCESADAS"
+carpeta_salida <- "C:/Users/camil/OneDrive/Desktop/TESIS/DATAS_PROCESADAS/02_APREHENSIONES"
+dir.create(carpeta_salida, recursive = TRUE, showWarnings = FALSE)
 
 # 3. Exportar el objeto directamente a un archivo de Excel
 write_xlsx(

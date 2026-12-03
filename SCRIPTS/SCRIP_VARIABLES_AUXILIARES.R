@@ -27,7 +27,7 @@ provincias_costa <- c("07", "08", "09", "12", "13", "23", "24")
 # Columnas que se usan como denominador:
 #   - POBLACION TOTAL    -> tasas de BDH (seccion 2)
 #   - POBLACION 15 Y MAS -> tasa de empleo formal (REESS)
-ruta_poblacion <- "C:/Users/camil/OneDrive/Desktop/TESIS/DATAS_PROCESADAS/poblacion_cantonal_costa_total_12_17_2021_2025.xlsx"
+ruta_poblacion <- "C:/Users/camil/OneDrive/Desktop/TESIS/DATAS_PROCESADAS/01_POBLACION/poblacion_cantonal_costa_total_12_17_2021_2025.xlsx"
 
 poblacion_cantonal <- read_excel(ruta_poblacion, sheet = "Total_adolescente") %>%
   rename_with(~ .x %>%
@@ -365,14 +365,14 @@ stopifnot(all(mies_bdh$codigo_canton %in% poblacion_cantonal$codigo_canton))
 #         denominador = poblacion total del canton (seccion 0.3)
 #         valor       = numerador / denominador * 100
 #         Adaptada de la cobertura relativa de la CEPAL (Cecchini y Atuesta, 2017, pp. 21 y 55).
-#         Por que: el bono se dirige a nucleos familiares en pobreza o extrema pobreza (INEC, 2026b, p. 131), por lo que se relaciona con la pobreza y con la inasistencia, ya que las mayores brechas para terminar la secundaria se dan entre niveles socioeconomicos (Trucco et al., 2026, p. 14).
+#         Por que: el bono se dirige a nucleos familiares en pobreza o extrema pobreza (INEC, 2026a, p. 131), por lo que se relaciona con la pobreza y con la inasistencia, ya que las mayores brechas para terminar la secundaria se dan entre niveles socioeconomicos (Trucco et al., 2026, p. 14).
 #
 #   2.2.2 Tasa de hogares con BDH con componente variable - Creacion propia
 #         numerador   = beneficiarios BDH con componente variable
 #         denominador = poblacion total del canton (seccion 0.3)
 #         valor       = numerador / denominador * 100
 #         No entra en el mismo modelo que 2.2.1 (esta contenida en ella).
-#         Por que: se dirige a nucleos familiares en extrema pobreza con hijos menores de 18 anios (INEC, 2026b, p. 132), por lo que se relaciona con los adolescentes en hogares con NBI.
+#         Por que: se dirige a nucleos familiares en extrema pobreza con hijos menores de 18 anios (INEC, 2026a, p. 132), por lo que se relaciona con los adolescentes en hogares con NBI.
 
 ### 2.2.0 Base comun MIES ----
 
@@ -730,7 +730,7 @@ print(control_lectura_nacidos)
 #         denominador = total de nacidos, sin "Sin informacion"
 #         valor       = numerador / denominador * 100
 #         Canton de residencia habitual de la madre.
-#         Por que: recoge el estado civil o conyugal de la madre (INEC, 2025b), por lo que se relaciona con los hogares con un solo jefe e hijos menores.
+#         Por que: recoge el estado civil o conyugal de la madre (INEC, 2025c), por lo que se relaciona con los hogares con un solo jefe e hijos menores.
 #         Verificacion: en 2025 numerador y denominador son identicos al tabulado oficial 3.1.24 del INEC en los 86 cantones.
 #         Limitacion: est_civil mezcla estado civil legal y situacion conyugal; a nivel nacional "Soltera" sube de 23 % (2014) a 63 % (2025) y "Unida" baja (serie 1.3.10), lo que infla el nivel de la variable.
 #           Control interno con el Censo 2022: correlacion de 0,35 con % de hogares pobres por NBI, y el cambio de registro no se relaciona con la pobreza (-0,04).
@@ -772,7 +772,7 @@ summary(var_nacidos_sin_pareja$valor)
 # Fuente: Estimaciones y proyecciones de poblacion, revision 2024 (INEC), hoja 3.5 "Grupos quinquenales por area geografica y sexo", nivel cantonal, cifras al 30 de junio.
 #   Mismo archivo que la seccion 0.3 (hoja 3.1).
 # Variable: 5.2.1 % de poblacion urbana.
-# Indicadores: desempleo y % de hogares monoparentales con menores.
+# Indicadores: desempleo, NBI adolescente y % de hogares monoparentales con menores.
 
 ## 5.1 Carga y lectura ----
 
@@ -857,7 +857,7 @@ stopifnot(nrow(control_area) == 430, all(control_area$diferencia == 0))
 #         numerador   = poblacion del area urbana del canton
 #         denominador = poblacion urbana + rural (= poblacion total)
 #         valor       = numerador / denominador * 100
-#         Por que: en Ecuador el desempleo es mayor en el area urbana (3,2 %) que en la rural (1,5 %) (INEC, 2026f, diciembre de 2025); los cambios familiares que aumentan los hogares monoparentales se asocian con la urbanizacion (Ullmann, Maldonado y Rico, 2014, pp. 26 y 30).
+#         Por que: en Ecuador el desempleo es mayor en el area urbana (3,2 %) que en la rural (1,5 %) (INEC, 2026e, diciembre de 2025); en el Censo 2022 los hogares pobres por NBI fueron el 23,6 % en el area urbana y el 60,7 % en la rural (INEC, 2024a, Tabla 8); los cambios familiares que aumentan los hogares monoparentales se asocian con la urbanizacion (Ullmann, Maldonado y Rico, 2014, pp. 26 y 30).
 
 ### 5.2.1 Porcentaje de poblacion urbana ----
 
@@ -888,7 +888,7 @@ summary(var_poblacion_urbana$valor)
 # 6. EXPORTACION ----------------------------------------------------------
 
 # Panel largo: una fila por canton x anio x variable auxiliar (86 cantones x 5 anios x 8 variables = 3 440 filas).
-# Columnas: anio, codigo_provincia, provincia, codigo_canton, canton, variable, valor Los nombres de provincia y canton se toman del archivo de poblacion (seccion 0.3) para que sean iguales en todas las variables.
+# Columnas: anio, codigo_provincia, provincia, codigo_canton, canton, variable, valor. Los nombres de provincia y canton se toman del archivo de poblacion (seccion 0.3) para que sean iguales en todas las variables.
 
 ## 6.1 Union de las variables en un panel largo ----
 
@@ -930,9 +930,10 @@ stopifnot(
   !anyNA(panel_variables_auxiliares$valor)
 )
 
-## 6.3 Exportacion a DATAS_PROCESADAS ----
+## 6.3 Exportacion a DATAS_PROCESADAS/04_VARIABLES_AUXILIARES ----
 
-ruta_exportacion <- "C:/Users/camil/OneDrive/Desktop/TESIS/DATAS_PROCESADAS"
+ruta_exportacion <- "C:/Users/camil/OneDrive/Desktop/TESIS/DATAS_PROCESADAS/04_VARIABLES_AUXILIARES"
+dir.create(ruta_exportacion, recursive = TRUE, showWarnings = FALSE)
 
 writexl::write_xlsx(
   list(panel_largo = panel_variables_auxiliares),
@@ -977,8 +978,8 @@ graficar_caja_anio <- function(var) {
                size = 1.8, alpha = 0.8) +
     scale_colour_manual(values = as.character(paletteer::paletteer_d("ggthemes::excel_Violet", n = 7, type = "continuous"))) +
     labs(title = var,
-         subtitle = "Caja por anio; un punto por canton",
-         x = "Anio", y = "Valor (%)", colour = "Provincia") +
+         subtitle = "Caja por año; un punto por cantón",
+         x = "Año", y = "Valor (%)", colour = "Provincia") +
     theme_minimal(base_family = "serif") + theme(plot.background = element_rect(fill = "white", colour = NA))
 }
 
@@ -1029,8 +1030,8 @@ grafico_grilla_distribucion <- datos_distribucion %>%
                alpha = 0.6) +
   geom_rug(alpha = 0.5, length = unit(0.06, "npc")) +
   facet_grid(provincia ~ variable, scales = "free_x") +
-  labs(title = "Distribucion de las variables auxiliares por provincia (2021-2025 juntos)",
-       subtitle = "Filas = provincias; columnas = variables; rayitas = canton-anio",
+  labs(title = "Distribución de las variables auxiliares por provincia (2021-2025 juntos)",
+       subtitle = "Filas = provincias; columnas = variables; rayitas = cantón-año",
        x = "Valor (%)", y = "Densidad (escalada a 1 en cada recuadro)") +
   theme_minimal(base_size = 9, base_family = "serif") + theme(plot.background = element_rect(fill = "white", colour = NA)) +
   theme(strip.text.y = element_text(angle = 0, hjust = 0),

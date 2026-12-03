@@ -1,15 +1,14 @@
-#SCRIP _POBLACION CANTONAL
+# SCRIP_POBLACION_CANTONAL
 
 # =============================================================================
 # Población por cantón de la Costa del Ecuador, 2021-2025.
 #   - Población de 12 a 17 años (adolescente)
-#   - Población de 15 años y más (edad de trabajar, INEC 2023, p. 22)
+#   - Población de 15 años y más (edad de trabajar; INEC, 2023, p. 22)
 #   - Población total (todas las edades)
 # Fuente: INEC, Estimaciones y Proyecciones, Revisión 2024, hoja 3.1.
 # Unidad: personas; sexo: Total (hombres y mujeres).
 # Fecha de referencia: 30 de junio de cada año (nota de la hoja 3.1).
-# Se mantiene la carpeta de origen y el destino del script provincial.
-# El archivo cantonal tiene un nombre distinto al archivo provincial anterior.
+# Salida: DATAS_PROCESADAS/01_POBLACION/poblacion_cantonal_costa_total_12_17_2021_2025.xlsx, hoja "Total_adolescente".
 # =============================================================================
 
 # Ejecutar una sola vez si faltan paquetes:
@@ -20,7 +19,7 @@ if (length(faltan)) stop("Instala primero: install.packages(c(",
                          paste(sprintf('"%s"', faltan), collapse = ", "), "))", call. = FALSE)
 
 ruta_origen <- "C:/Users/camil/OneDrive/Desktop/TESIS/DATAS_ORIGEN/Tabulados_Estimacion_Proyeccion_v2.xlsx"
-ruta_destino <- "C:/Users/camil/OneDrive/Desktop/TESIS/DATAS_PROCESADAS"
+ruta_destino <- "C:/Users/camil/OneDrive/Desktop/TESIS/DATAS_PROCESADAS/01_POBLACION"
 hoja <- "3.1"
 anios_interes <- 2021:2025
 edades_interes <- 12:17          # población adolescente
@@ -132,8 +131,8 @@ if (nrow(diferencias)) {
 }
 
 # Un solo archivo de salida: población de 12 a 17, de 15 años y más y total, por cantón y año.
-# Se conservan el nombre del archivo, la hoja "Total_adolescente" y la columna "POBLACION 12-17", porque INDICADORES_CANTONALES.R y
-# SCRIP_DATA_MAESTRA.R lo leen así (las columnas nuevas no les afectan).
+# La hoja "Total_adolescente" y las columnas "POBLACION 12-17", "POBLACION 15 Y MAS" y "POBLACION TOTAL" son las que leen
+# INDICADORES_CANTONALES.R, SCRIP_VARIABLES_AUXILIARES.R, ESTIMACION_AREAS_PEQUENAS_MODELO_FH.R, SCRIP_DATA_MAESTRA.R y VISUALIZACIONES.R.
 totales_export <- dplyr::rename(
   dplyr::select(totales, ANIO, COD_PROVINCIA, PROVINCIA, COD_CANTON, CANTON,
                 POBLACION_12_17, POBLACION_15_MAS, POBLACION_TOTAL),
@@ -147,7 +146,7 @@ exportar <- function(tabla, nombre, hoja_salida, columnas_poblacion) {
   openxlsx::freezePane(wb, hoja_salida, firstRow = TRUE)
   openxlsx::addStyle(wb, hoja_salida, openxlsx::createStyle(numFmt = "#,##0"),
                      rows = 2:(nrow(tabla) + 1), cols = columnas_poblacion, gridExpand = TRUE)
-  # Códigos conservados como texto: 07, 0701, etc.
+  # Ancho de las columnas; los códigos (07, 0701, etc.) se guardan como texto para conservar el cero inicial.
   openxlsx::setColWidths(wb, hoja_salida, cols = seq_len(ncol(tabla)), widths = c(10, 19, 35, 17, 30, rep(23, ncol(tabla)-5)))
   salida <- file.path(ruta_destino, nombre)
   openxlsx::saveWorkbook(wb, salida, overwrite = TRUE)

@@ -5,7 +5,7 @@
 library(tidyverse)   # dplyr, tidyr, ggplot2, stringr, purrr, etc.
 library(readxl)      # lectura del Excel (no viene dentro de tidyverse)
 
-## 1.1b Paleta y letra de la tesis ----
+## 1.2 Paleta y letra de la tesis ----
 # Paleta "excel_Violet" del paquete ggthemes, por medio de paletteer: R reparte los colores con scale_fill_paletteer_d() y scale_colour_paletteer_d().
 # Los puntos toman el color de su caja.
 # En los graficos de lineas se usa la paleta "winter_bright" del paquete ggprism (por medio de paletteer), de tonos azules y morados con mas contraste, para que las lineas se distingan.
@@ -18,9 +18,9 @@ texto_contraste <- function(n) {
 }
 update_geom_defaults("text", list(family = "serif"))
 
-## 1.2 Parametros que puedes cambiar ----
+## 1.3 Parametros que puedes cambiar ----
 carpeta_excel <- "C:/Users/camil/OneDrive/Desktop/TESIS/DATAS_PROCESADAS"
-ruta_excel    <- file.path(carpeta_excel, "comparacion_original_gvf_fay_herriot.xlsx")
+ruta_excel    <- file.path(carpeta_excel, "05_FAY_HERRIOT", "comparacion_original_gvf_fay_herriot.xlsx")
 
 # Los graficos y las tablas como imagen van a SCRIPTS/SALIDAS_EXPLORACIONES/salidas_visualizacion.
 if (!exists("carpeta_imagenes")) carpeta_imagenes <- "C:/Users/camil/OneDrive/Desktop/TESIS/SCRIPTS/SALIDAS_EXPLORACIONES"
@@ -31,7 +31,7 @@ marca_muestra    <- 60      # marca INEC de tamano de muestra
 dir.create(carpeta_graficos, showWarnings = FALSE, recursive = TRUE)
 dir.create(carpeta_tablas, showWarnings = FALSE, recursive = TRUE)
 
-## 1.3 Funcion auxiliar para guardar graficos ----
+## 1.4 Funcion auxiliar para guardar graficos ----
 # Todos los textos de los graficos en negro (titulos, ejes, leyendas, recuadros y notas).
 # Solo cambia los textos que el grafico muestra; los que estan ocultos (element_blank) se quedan ocultos.
 textos_tema <- c("text", "plot.title", "plot.subtitle", "plot.caption", "axis.title", "axis.title.x", "axis.title.y",
@@ -67,7 +67,7 @@ etiquetas_indicador <- c(
   inasistencia_12_17                        = "Inasistencia 12-17",
   desempleo_general                         = "Desempleo",
   pobreza_ingresos                          = "Pobreza por ingresos",
-  adolescentes_nbi_sobre_total_provisional  = "NBI adolescente (sobre población total)",
+  nbi_adolescentes_12_17  = "NBI adolescente (12 a 17 años)",
   monoparental_jefatura_aproximacion        = "Monoparentalidad (proxy)")
 indicadores <- intersect(names(etiquetas_indicador), unique(est$indicador))
 
@@ -168,7 +168,7 @@ anios_referencia <- sort(unique(est$anio))
 etiquetas_g7 <- c(
   inasistencia_12_17                       = "Inasistencia escolar (12–17)",
   desempleo_general                        = "Desempleo general",
-  adolescentes_nbi_sobre_total_provisional = "Adolescentes NBI / total (provisional)",
+  nbi_adolescentes_12_17 = "NBI adolescente (12 a 17 años)",
   monoparental_jefatura_aproximacion       = "Monoparentalidad (aproximación)",
   pobreza_ingresos                         = "Pobreza por ingresos")
 orden_g7 <- intersect(names(etiquetas_g7), indicadores)
@@ -653,7 +653,7 @@ limite_y       <- NA              # NA = escala automatica; o un numero (p. ej. 
 etiquetas_fig <- c(
   inasistencia_12_17                       = "Inasistencia escolar (12–17)",
   desempleo_general                        = "Desempleo general",
-  adolescentes_nbi_sobre_total_provisional = "Adolescentes NBI / total (provisional)",
+  nbi_adolescentes_12_17 = "NBI adolescente (12 a 17 años)",
   monoparental_jefatura_aproximacion       = "Monoparentalidad (aproximación)",
   pobreza_ingresos                         = "Pobreza por ingresos")
 
@@ -745,12 +745,12 @@ guardar_png(g_figB_original, "figB_cv_densidad_original.png", 12, 7.2, dpi = 200
 
 # CV = error / valor * 100. Solo se calcula si el valor es mayor que 0.
 # Un CV original bajo no siempre es precision: con pocas zonas encuestadas el error sale muy bajo o 0.
-# Por eso el original se separa con los criterios del INEC (2025, pp. 22-23), muestra >= 60 y grados de libertad >= 9, mas error mayor que 0 (un error de 0 indica falta de variacion en la muestra; Corral et al., 2022, p. 19, advierte que ocurre con poca muestra).
+# Por eso el original se separa con los criterios del INEC (2025a, pp. 22-23), muestra >= 60 y grados de libertad >= 9, mas error mayor que 0 (un error de 0 indica falta de variacion en la muestra; Corral et al., 2022, p. 19, advierte que ocurre con poca muestra).
 cv30 <- read_excel(ruta_excel, sheet = "Comparacion", guess_max = 5000) %>%
   mutate(
     Indicador = unname(c(
       pobreza_ingresos = "Pobreza",
-      adolescentes_nbi_sobre_total_provisional = "NBI adolescente",
+      nbi_adolescentes_12_17 = "NBI adolescente",
       monoparental_jefatura_aproximacion = "Monoparentalidad",
       inasistencia_12_17 = "Inasistencia",
       desempleo_general = "Desempleo")[indicador]),
@@ -784,7 +784,7 @@ cv30_original <- con_total(cv30, \(x) summarise(x,
   dato_0 = sum(grupo == "Dato directo 0 %"),
   sin_muestra = sum(grupo == "Sin muestra"), .groups = "drop"))
 
-# Tabla 3. Fay-Herriot: todas las estimaciones, segun el tipo de caso
+# Tabla 5. Fay-Herriot: todas las estimaciones, segun el tipo de caso
 cv30_fh <- cv30 %>%
   group_by(Indicador, grupo) %>%
   summarise(casos = n(), fh_mayor_30 = sum(cv_fh_pct > 30), .groups = "drop") %>%
@@ -792,20 +792,20 @@ cv30_fh <- cv30 %>%
               summarise(casos = n(), fh_mayor_30 = sum(cv_fh_pct > 30), .groups = "drop") %>%
               mutate(Indicador = "TOTAL"))
 
-# Tabla 4. Fay-Herriot por anio
+# Tabla 6. Fay-Herriot por anio
 cv30_anio <- cv30 %>%
   group_by(Indicador, anio) %>%
   summarise(fh_mayor_30 = sum(cv_fh_pct > 30), .groups = "drop") %>%
   pivot_wider(names_from = anio, values_from = fh_mayor_30)
 
-# Tabla 5. Lista de los casos con CV Fay-Herriot mayor a 30 %
+# Lista de los casos con CV Fay-Herriot mayor a 30 % (queda como objeto, sin imagen)
 cv30_lista <- cv30 %>%
   filter(cv_fh_pct > 30) %>%
   transmute(Indicador, provincia, canton, anio, grupo, muestra_denominador, grados_libertad,
             theta_dir_pct, cv_dir_pct, cv_gvf_pct, theta_fh_pct, rmse_fh_pp, cv_fh_pct) %>%
   arrange(Indicador, desc(cv_fh_pct))
 
-# Tabla 6. El CV original por dentro: por que no es confiable
+# Tabla 3. El CV original por dentro: por que no es confiable
 # Cada caso se cuenta una sola vez, en el primer motivo que cumple.
 cv30_motivo <- cv30_dato %>%
   mutate(cv_original = if_else(cv_dir_pct <= 30, "CV hasta 30 %", "CV mayor a 30 %"),
@@ -827,7 +827,7 @@ cv30_motivo_tabla <- bind_rows(
   cv30_motivo %>% group_by(cv_original) %>% contar_motivo() %>% mutate(Indicador = "TOTAL")) %>%
   arrange(cv_original, Indicador == "TOTAL")
 
-# Tabla 7. Cuantos incumplen cada criterio (un caso puede estar en varios)
+# Tabla 4. Cuantos incumplen cada criterio (un caso puede estar en varios)
 cv30_incumple <- cv30_motivo %>%
   group_by(cv_original) %>%
   summarise(casos = n(),
@@ -837,7 +837,7 @@ cv30_incumple <- cv30_motivo %>%
             con_muestra_y_gl = sum(muestra_denominador < 60 & grados_libertad < 9),
             .groups = "drop")
 
-# Tabla 8. Aporte del modelo segun el tamano de muestra
+# Tablas 7 y 8. Aporte del modelo segun el tamano de muestra (tabla 7: todos los indicadores; tabla 8: por indicador)
 # Error mediano que entra al modelo (GVF) y error mediano final, peso mediano de la encuesta y casos con CV mayor a 30 %.
 # Sin muestra solo hay Fay-Herriot.
 # El CV original y el de la GVF solo se cuentan con dato directo mayor que 0.
@@ -921,7 +921,7 @@ tabla_imagen(
                               `No confiable, CV mayor a 30 %` = no_confiable_cv_mayor_30,
                               `Dato 0 %` = dato_0, `Sin muestra` = sin_muestra),
   "El dato original por dentro", "tabla_2_original_detalle.png", 10.5,
-  "Confiable: muestra de 60 o más registros, 9 o más grados de libertad (INEC, 2025) y error mayor que 0.")
+  "Confiable: muestra de 60 o más registros, 9 o más grados de libertad (INEC, 2025a) y error mayor que 0.")
 tabla_imagen(
   cv30_motivo_tabla %>% transmute(`CV original` = cv_original, Indicador, Casos = casos,
                                   `Cumple todo` = cumple_todo, `No cumple` = no_cumple, `Error = 0` = error_0,
@@ -962,7 +962,7 @@ tabla_imagen(
 # No se suman entre anios (la ENEMDU repite hogares) ni entre indicadores (son las mismas personas).
 unidad_indicador <- c(
   "Pobreza" = "Personas con dato de pobreza",
-  "NBI adolescente" = "Personas (población total)",
+  "NBI adolescente" = "Adolescentes de 12 a 17 con NBI clasificado",
   "Desempleo" = "Personas de la PEA",
   "Inasistencia" = "Adolescentes de 12 a 17",
   "Monoparentalidad" = "Hogares")
@@ -978,6 +978,7 @@ tabla_imagen(
   "Casos de la encuesta evaluados por indicador y año", "tabla_9_casos_por_anio.png", 10.5,
   paste("Registros encuestados en los cantones de la Costa, sin factores de expansión. No se suman entre",
         "años, porque la ENEMDU repite hogares, ni entre indicadores."))
+# Tabla 10. Cantones con muestra por indicador y anio (de 86 cantones)
 tabla_imagen(
   casos_por_anio %>%
     select(Indicador, anio, cantones) %>%
@@ -1020,7 +1021,7 @@ guardar_png(g_cv30, "7_cv_mayor_30_tres_pasos.png", 10, 5.5, dpi = 200)
 
 # Tabla 12. Resumen de precision de las estimaciones directas, por indicador -----
 # Una sola tabla para el capitulo 3 (seccion "Coeficiente de variacion y tamano de muestra").
-# Solo canton-anio con muestra. Muestra: registros del denominador. Grados de libertad: criterio del INEC (2025, p. 22).
+# Solo canton-anio con muestra. Muestra: registros del denominador. Grados de libertad: criterio del INEC (2025a, p. 22).
 # Error estandar: mediana en puntos porcentuales y casos con error de cero.
 # CV = error / valor x 100: solo con dato mayor que 0 y error mayor que 0 (con dato 0 o error 0 no se puede interpretar).
 resumen_precision <- con_total(
@@ -1114,7 +1115,7 @@ tabla_imagen(
 # Tabla 15. Efecto de diseno y error estandar antes y despues del suavizado (GVF) -----
 # El efecto de diseno y los cantones-anio de referencia (areas ancla) se leen de la Tabla 6 de resultados_fay_herriot.xlsx.
 # Los errores se cuentan sobre todos los canton-anio con muestra, con el error original y con el suavizado.
-ruta_resultados <- file.path(carpeta_excel, "resultados_fay_herriot.xlsx")   # DATAS_PROCESADAS
+ruta_resultados <- file.path(carpeta_excel, "05_FAY_HERRIOT", "resultados_fay_herriot.xlsx")
 stopifnot(file.exists(ruta_resultados))
 hoja_resultados <- read_excel(ruta_resultados, col_names = FALSE, .name_repair = "minimal")
 fila_tabla6 <- grep("^Tabla 6", hoja_resultados[[1]])
@@ -1251,10 +1252,10 @@ tabla_imagen(
 # Por canton y anio: suma de los factores de expansion de los adolescentes de 12 a 17 anios (denominador de la inasistencia)
 # dividida para la poblacion de 12 a 17 anios proyectada por el INEC. Razon global = suma de factores / suma de poblacion.
 # Mediana, minimo y maximo: solo cantones con adolescentes encuestados.
-razon_factores <- read_excel(file.path(carpeta_excel, "estimaciones_originales.xlsx"), guess_max = 5000) %>%
+razon_factores <- read_excel(file.path(carpeta_excel, "03_INDICADORES_DIRECTOS", "estimaciones_originales.xlsx"), guess_max = 5000) %>%
   filter(indicador == "inasistencia_12_17") %>%
   mutate(anio = as.integer(anio)) %>%
-  left_join(read_excel(file.path(carpeta_excel, "poblacion_cantonal_costa_total_12_17_2021_2025.xlsx")) %>%
+  left_join(read_excel(file.path(carpeta_excel, "01_POBLACION", "poblacion_cantonal_costa_total_12_17_2021_2025.xlsx")) %>%
               transmute(anio = as.integer(`AÑO`), codigo_canton = COD_CANTON, poblacion = `POBLACION 12-17`),
             by = c("anio", "codigo_canton")) %>%
   mutate(con_muestra = !is.na(muestra_denominador) & muestra_denominador > 0,
@@ -1448,7 +1449,7 @@ g_aporte <- ggplot(aporte_largo, aes(aporte, Indicador, fill = Variable)) +
   tema_barras + theme(panel.grid.major.x = element_line(colour = "grey92"), panel.grid.major.y = element_blank())
 guardar_png(g_aporte, "13_aporte_variables.png", 11, 5.5, dpi = 200)
 
-## Criterio de informacion de Akaike (acompana a la Tabla N del borrador) ----
+## Criterio de informacion de Akaike (acompana a la tabla 5 de resultados_fay_herriot.xlsx) ----
 aic <- leer_tabla_resultados(5) %>%
   transmute(Indicador = factor(unname(nombre_indicador[Indicador]), levels = orden_ind),
             sin = as.numeric(`AIC sin auxiliares`), con = as.numeric(`AIC con seleccionadas`),
@@ -1552,7 +1553,7 @@ coef_ic <- leer_tabla_resultados(4) %>%
   mutate(inferior = beta - 1.96 * ee, superior = beta + 1.96 * ee,
          etiqueta = paste0(formatC(beta, format = "f", digits = 2), " [", formatC(inferior, format = "f", digits = 2),
                            "; ", formatC(superior, format = "f", digits = 2), "]"))
-stopifnot(nrow(coef_ic) == 8, !anyNA(coef_ic$ee), !anyNA(coef_ic$variable))
+stopifnot(nrow(coef_ic) == 9,!anyNA(coef_ic$ee), !anyNA(coef_ic$variable))
 print(coef_ic)
 g_coef <- ggplot(coef_ic, aes(beta, variable, colour = Indicador)) +
   geom_vline(xintercept = 0, colour = "grey30", linetype = "dashed") +
@@ -1569,7 +1570,7 @@ g_coef <- ggplot(coef_ic, aes(beta, variable, colour = Indicador)) +
   tema_barras + theme(strip.text = element_text(face = "bold", hjust = 0), panel.grid.major.x = element_line(colour = "grey92"))
 guardar_png(g_coef, "17_coeficientes_intervalo.png", 11, 9, dpi = 200)
 
-## Precision de las estimaciones directas (acompana a la tabla_12, Tabla X2 del borrador) ----
+## Precision de las estimaciones directas (acompana a la tabla_12) ----
 # Cuatro criterios en cuatro recuadros; cada barra suma los cantones-anio con muestra del indicador.
 etiqueta_ee <- resumen_precision %>% filter(Indicador != "TOTAL") %>%
   transmute(Indicador, eje = paste0(unname(nombre_largo_ind[Indicador]), "\n(error mediano ", formatC(ee_mediana, format = "f", digits = 2), " pp)"))
@@ -1602,7 +1603,7 @@ g_precision <- ggplot(precision_largo, aes(casos, eje, fill = Resultado)) +
                       panel.grid.major.x = element_line(colour = "grey92"), panel.grid.major.y = element_blank())
 guardar_png(g_precision, "18_precision_estimaciones_directas.png", 12, 7.5, dpi = 200)
 
-## Registros encuestados por indicador y anio (acompana a la tabla_9, Tabla X1 del borrador) ----
+## Registros encuestados por indicador y anio (acompana a la tabla_9) ----
 casos_graf <- casos_por_anio %>%
   mutate(Indicador = factor(unname(nombre_largo_ind[Indicador]), levels = orden_ind))
 stopifnot(!anyNA(casos_graf$Indicador))
@@ -1619,7 +1620,7 @@ g_casos <- ggplot(casos_graf, aes(anio, casos, colour = Indicador)) +
   tema_barras + theme(strip.text = element_text(face = "bold", size = 12, hjust = 0))
 guardar_png(g_casos, "19_registros_por_anio.png", 12, 6.5, dpi = 200)
 
-## Cantones con muestra por indicador y anio (acompana a la tabla_10, Tabla B del borrador) ----
+## Cantones con muestra por indicador y anio (acompana a la tabla_10) ----
 g_cantones <- casos_graf %>%
   ggplot(aes(anio, cantones, colour = Indicador)) +
   geom_hline(yintercept = 86, linetype = "dashed", colour = "grey40") +
@@ -1754,7 +1755,7 @@ nombre_provincia <- c("07" = "El Oro", "08" = "Esmeraldas", "09" = "Guayas", "12
 
 ## Poblacion de 12 a 17 anios acumulada por provincia, 2021-2025 ----
 # Suma de la poblacion de 12 a 17 anios de los cinco anios (proyecciones del INEC), por provincia.
-poblacion_provincia <- read_excel(file.path(carpeta_excel, "poblacion_cantonal_costa_total_12_17_2021_2025.xlsx")) %>%
+poblacion_provincia <- read_excel(file.path(carpeta_excel, "01_POBLACION", "poblacion_cantonal_costa_total_12_17_2021_2025.xlsx")) %>%
   group_by(codigo = COD_PROVINCIA) %>%
   summarise(total = sum(`POBLACION 12-17`), .groups = "drop") %>%
   mutate(provincia = unname(nombre_provincia[codigo]))
@@ -1772,8 +1773,8 @@ g_poblacion_prov <- ggplot(poblacion_provincia, aes(total, reorder(str_wrap(prov
 guardar_png(g_poblacion_prov, "25_poblacion_12_17_provincia.png", 10, 5.5, dpi = 200)
 
 ## Evolucion temporal de las aprehensiones de adolescentes por provincia, 2021-2025 ----
-# Base limpia de SCRIP_DATA_APHRESIONES.R. Los colores por provincia son fijos (los del grafico original).
-aprehensiones_prov <- read_excel(file.path(carpeta_excel, "Data_Adolescentes_2021_2025_COSTA.xlsx")) %>%
+# Base limpia de SCRIP_DATA_APHRESIONES.R. Cada provincia tiene un color fijo.
+aprehensiones_prov <- read_excel(file.path(carpeta_excel, "02_APREHENSIONES", "Data_Adolescentes_2021_2025_COSTA.xlsx")) %>%
   count(codigo = codigo_provincia, anio, name = "aprehensiones") %>%
   mutate(provincia = unname(nombre_provincia[codigo]))
 stopifnot(nrow(aprehensiones_prov) == 35, !anyNA(aprehensiones_prov$provincia))
@@ -1877,9 +1878,9 @@ variables_maestra <- c(poblacion_12_17 = "Población de 12 a 17 años", total_ap
                        aprehensiones_por_1000_adolescentes = "Tasa de aprehensiones (por 1000)",
                        inasistencia_12_17_pct = "Inasistencia educativa (%)", desempleo_pct = "Desempleo (%)",
                        pobreza_ingresos_pct = "Pobreza por ingresos (%)",
-                       adolescentes_nbi_sobre_total_provisional_pct = "NBI adolescente (%)",
+                       nbi_adolescentes_12_17_pct = "NBI adolescente (%)",
                        monoparental_jefatura_aproximacion_pct = "Hogares monoparentales (%)")
-data_maestra <- read_excel(file.path(carpeta_excel, "Data_maestra_cantonal.xlsx"))
+data_maestra <- read_excel(file.path(carpeta_excel, "06_DATA_MAESTRA", "Data_maestra_cantonal.xlsx"))
 stopifnot(all(names(variables_maestra) %in% names(data_maestra)), !anyNA(data_maestra[names(variables_maestra)]))
 resumen_maestra <- data_maestra %>%
   pivot_longer(all_of(names(variables_maestra)), names_to = "variable", values_to = "valor") %>%

@@ -23,21 +23,24 @@ stopifnot(requireNamespace("sae", quietly = TRUE),
 
 # Se pueden definir antes de source() para usar otras carpetas.
 if (!exists("carpeta_datos"))  carpeta_datos  <- "C:/Users/camil/OneDrive/Desktop/TESIS/DATAS_PROCESADAS"
-# Las tres tablas de estimaciones van a DATAS_PROCESADAS.
-if (!exists("carpeta_salida")) carpeta_salida <- carpeta_datos
+# Las tablas de estimaciones y de resultados van a DATAS_PROCESADAS/05_FAY_HERRIOT.
+if (!exists("carpeta_salida")) carpeta_salida <- file.path(carpeta_datos, "05_FAY_HERRIOT")
 if (!exists("exportar_tabla")) exportar_tabla <- TRUE
 # Los graficos y la tabla de resultados van a SCRIPTS/SALIDAS_EXPLORACIONES/salidas_modelo_fh; los resultados y la validacion tambien se muestran en consola.
 if (!exists("carpeta_imagenes")) carpeta_imagenes <- "C:/Users/camil/OneDrive/Desktop/TESIS/SCRIPTS/SALIDAS_EXPLORACIONES"
 carpeta_img <- file.path(carpeta_imagenes, "salidas_modelo_fh")
-if (isTRUE(exportar_tabla)) dir.create(carpeta_img, recursive = TRUE, showWarnings = FALSE)
+if (isTRUE(exportar_tabla)) {
+  dir.create(carpeta_img, recursive = TRUE, showWarnings = FALSE)
+  dir.create(carpeta_salida, recursive = TRUE, showWarnings = FALSE)
+}
 # En consola solo se muestran los resultados de cada indicador (seccion 5); con mostrar_detalle <- TRUE antes de source() se ven tambien las etapas intermedias.
 if (!exists("mostrar_detalle")) mostrar_detalle <- FALSE
 
-ruta_estimaciones <- file.path(carpeta_datos, "estimaciones_originales.xlsx")
-ruta_indicadores  <- file.path(carpeta_datos, "construccion_indicadores_factores.xlsx")
-ruta_auxiliares   <- file.path(carpeta_datos, "panel_variables_auxiliares_2021_2025.xlsx")
-ruta_poblacion    <- file.path(carpeta_datos, "poblacion_cantonal_costa_total_12_17_2021_2025.xlsx")
-ruta_provinciales <- file.path(carpeta_datos, "estimaciones_provinciales.xlsx")
+ruta_estimaciones <- file.path(carpeta_datos, "03_INDICADORES_DIRECTOS", "estimaciones_originales.xlsx")
+ruta_indicadores  <- file.path(carpeta_datos, "03_INDICADORES_DIRECTOS", "indicadores_directos.xlsx")
+ruta_auxiliares   <- file.path(carpeta_datos, "04_VARIABLES_AUXILIARES", "panel_variables_auxiliares_2021_2025.xlsx")
+ruta_poblacion    <- file.path(carpeta_datos, "01_POBLACION", "poblacion_cantonal_costa_total_12_17_2021_2025.xlsx")
+ruta_provinciales <- file.path(carpeta_datos, "03_INDICADORES_DIRECTOS", "estimaciones_provinciales.xlsx")
 stopifnot(file.exists(ruta_poblacion), file.exists(ruta_provinciales))
 stopifnot(file.exists(ruta_estimaciones), file.exists(ruta_indicadores),
           file.exists(ruta_auxiliares))
@@ -61,7 +64,7 @@ nombres_indicadores <- c(
   inasistencia_12_17 = "inasistencia_12_17_pct",
   desempleo_general = "desempleo_pct",
   pobreza_ingresos = "pobreza_ingresos_pct",
-  adolescentes_nbi_sobre_total_provisional = "adolescentes_nbi_sobre_total_provisional_pct",
+  nbi_adolescentes_12_17 = "nbi_adolescentes_12_17_pct",
   monoparental_jefatura_aproximacion = "monoparental_jefatura_aproximacion_pct")
 columnas_indicadores <- unname(nombres_indicadores)
 claves_territorio <- c("anio", "codigo_provincia", "provincia", "codigo_canton", "canton")
@@ -124,7 +127,7 @@ stopifnot(nrow(auxiliares) == 430,
 ## 1.4 Poblacion de cada area (proyecciones INEC, revision 2024) ----
 
 # La tabla de reporte incluye el tamano de la poblacion del area.
-# Se usa la poblacion del grupo de referencia de cada indicador: 12 a 17 anios (inasistencia), 15 anios y mas (desempleo) y poblacion total (pobreza, NBI adolescente y monoparentalidad; para esta ultima no hay proyeccion de hogares).
+# Se usa la poblacion del grupo de referencia de cada indicador: 12 a 17 anios (inasistencia y NBI adolescente), 15 anios y mas (desempleo) y poblacion total (pobreza y monoparentalidad; para esta ultima no hay proyeccion de hogares).
 poblacion <- read_excel(ruta_poblacion, sheet = "Total_adolescente") %>%
   rename_with(~ str_squish(stringi::stri_trans_general(.x, "Latin-ASCII"))) %>%
   transmute(anio = as.integer(ANO),
@@ -138,7 +141,7 @@ poblacion_area <- poblacion %>%
                values_to = "poblacion_area") %>%
   inner_join(tibble(indicador = names(nombres_indicadores),
                     poblacion_area_grupo = c("poblacion_12_17", "poblacion_15_mas",
-                                             "poblacion_total", "poblacion_total",
+                                             "poblacion_total", "poblacion_12_17",
                                              "poblacion_total")),
              by = "poblacion_area_grupo", relationship = "many-to-many") %>%
   mutate(poblacion_area_grupo = str_remove(poblacion_area_grupo, "poblacion_"))
@@ -168,7 +171,7 @@ mostrar_etapa("1. Insumos leidos", tibble(
 #
 # Efecto de diseno del indicador, con las areas ancla:
 #   Deff = suma(psi_d^DIR) / suma(pt * (1 - pt) / n_d)
-# Area ancla: canton-anio con gl >= 9 (INEC, 2025, p. 22), sin estratos con una sola UPM y con varianza directa mayor que cero.
+# Area ancla: canton-anio con gl >= 9 (INEC, 2025a, p. 22), sin estratos con una sola UPM y con varianza directa mayor que cero.
 #   Las areas con varianza directa cero no se usan para calcular el Deff, pero reciben su varianza suavizada y se mantienen en el modelo:
 #   - MDSF-CEPAL (2021, p. 41): las comunas con tasa y varianza nulas no entraron al ajuste de su GVF, "pero si se obtuvieron las predicciones de sus varianzas".
 #     Alli el motivo es el logaritmo, que aqui no se usa.
@@ -178,7 +181,8 @@ mostrar_etapa("1. Insumos leidos", tibble(
 # Se usa la proporcion provincial y no la del canton para que la varianza no sea cero cuando la estimacion directa es 0 %.
 #
 # Fuente: You (2008, p. 2) escribe la varianza de una proporcion como theta_d * (1 - theta_d) * deff_d / n_d, con efecto de diseno suavizado.
-#   Son decisiones propias, que no estan en esa fuente: usar la proporcion provincial en lugar de theta_d, un solo Deff por indicador calculado con las areas ancla, y usar gl >= 9 y estratos con mas de una UPM para elegirlas.
+#   Aqui theta_d se reemplaza por la proporcion provincial, para que la varianza no sea cero cuando el directo es 0 %, y deff_d por un solo Deff por indicador, calculado con las areas ancla.
+#   Las areas ancla no tienen estratos con una sola UPM porque, con una sola UPM, la varianza de ese estrato no se puede estimar y el error directo no sirve de referencia.
 calcular_proporcion_provincial <- function(d) {
   d %>%
     filter(is.finite(valor_pct), denominador_expandido > 0) %>%
@@ -253,11 +257,11 @@ mostrar_etapa("2. Varianza suavizada con efecto de diseno (GVF), por indicador",
 #   a. Significancia de las variables (p < 0,05).
 #   b. Ajuste: parte de la variacion entre areas que explican las auxiliares, 1 - sigma2_u(con auxiliares) / sigma2_u(sin auxiliares), y aporte de cada una.
 #   c. Colinealidad: factor de inflacion de la varianza (VIF), a revisar si es mayor que 5 (Corral et al., 2022, p. 21).
-#   g. Precision: error del Fay-Herriot (raiz del MSE) frente al error del dato directo que entra al modelo (GVF).
-#   i. Dispersion de residuos: residuo estandarizado contra el valor sintetico; los puntos deben repartirse alrededor de cero y casi todos dentro de +/- 1,96.
+#   d. Precision: error del Fay-Herriot (raiz del MSE) frente al error del dato directo que entra al modelo (GVF).
+#   e. Dispersion de residuos: residuo estandarizado contra el valor sintetico; los puntos deben repartirse alrededor de cero y casi todos dentro de +/- 1,96.
 #     Su desviacion estandar debe estar cerca de 1.
-#   j. Variacion que las variables no explican, sigma2_u, y peso del dato directo gamma_d (minimo, mediana y maximo).
-#   k. Concordancia con la provincia: diferencia, en puntos porcentuales, entre el promedio Fay-Herriot de los cantones y el dato directo de la provincia.
+#   f. Variacion que las variables no explican, sigma2_u, y peso del dato directo gamma_d (minimo, mediana y maximo).
+#   g. Concordancia con la provincia: diferencia, en puntos porcentuales, entre el promedio Fay-Herriot de los cantones y el dato directo de la provincia.
 #   Residuo estandarizado del area d = (theta^_d^DIR - x_d'beta^) / raiz(sigma2_u + psi_d).
 #   Efecto de area estimado u^_d     = theta^_d^FH - x_d'beta^.
 #   Peso del dato directo gamma_d    = sigma2_u / (sigma2_u + psi_d).
@@ -430,11 +434,11 @@ ajustar_fay_herriot <- function(indicador_fh, variables, signo_esperado) {
 
 nivel_confianza <- 0.95
 nombre_archivo <- c(inasistencia_12_17 = "inasistencia", desempleo_general = "desempleo",
-                    pobreza_ingresos = "pobreza", adolescentes_nbi_sobre_total_provisional = "nbi",
+                    pobreza_ingresos = "pobreza", nbi_adolescentes_12_17 = "nbi",
                     monoparental_jefatura_aproximacion = "monoparentalidad")
 nombre_largo <- c(inasistencia_12_17 = "Inasistencia de 12 a 17 años", desempleo_general = "Desempleo",
                   pobreza_ingresos = "Pobreza por ingresos",
-                  adolescentes_nbi_sobre_total_provisional = "NBI adolescente",
+                  nbi_adolescentes_12_17 = "NBI adolescente",
                   monoparental_jefatura_aproximacion = "Hogares monoparentales con menores")
 redondear <- function(d, k = 4) mutate(d, across(where(is.double), \(x) round(x, k)))
 formato_valor <- function(x, k = 2) if_else(x == round(x), formatC(x, digits = 0, format = "f"),
@@ -668,10 +672,10 @@ mostrar_candidatas(cand_pobreza, "4.3 Pobreza por ingresos")
 ## 4.4 NBI adolescente ----
 
 #   theta_d = b0 + b1*bdh_variable_d + b2*abandono_escolar_d + b3*poblacion_urbana_d + u_d
-# Se mantiene bdh_variable, significativa y con el signo esperado.
-# abandono_escolar: se esperaba positivo y salio negativo, pero no es significativa y se retira, igual que poblacion_urbana.
+# Se mantienen bdh_variable y poblacion_urbana, significativas y con el signo esperado.
+# abandono_escolar: se esperaba positivo y salio negativo, pero no es significativa y se retira.
 cand_nbi <- ajustar_fay_herriot(
-  "adolescentes_nbi_sobre_total_provisional",
+  "nbi_adolescentes_12_17",
   c("bdh_variable", "abandono_escolar", "poblacion_urbana"),
   c(1, 1, -1))
 mostrar_candidatas(cand_nbi, "4.4 NBI adolescente")
@@ -723,7 +727,7 @@ comprobar_seleccion <- function(final, candidatas) {
 #   theta^_d^FH = gamma_d * theta^_d^DIR + (1 - gamma_d) * (b0 + b1*abandono_d + b2*bdh_d)
 # Por que se relacionan:
 #   abandono_escolar: quien abandona el grado sale del sistema educativo (Arias et al., 2022, p. 52), por lo que con mas abandono se espera mas adolescentes que no asisten.
-#   bdh_general: el bono se dirige a nucleos familiares en pobreza o extrema pobreza (INEC, 2026b, p. 131) y las mayores brechas para terminar la secundaria se dan entre niveles socioeconomicos (Trucco et al., 2026, p. 14), por lo que con mas hogares con bono se espera mas inasistencia.
+#   bdh_general: el bono se dirige a nucleos familiares en pobreza o extrema pobreza (INEC, 2026a, p. 131) y las mayores brechas para terminar la secundaria se dan entre niveles socioeconomicos (Trucco et al., 2026, p. 14), por lo que con mas hogares con bono se espera mas inasistencia.
 fh_inasistencia <- ajustar_fay_herriot("inasistencia_12_17",
                                        c("abandono_escolar", "bdh_general"), c(1, 1))
 comprobar_seleccion(fh_inasistencia, cand_inasistencia)
@@ -741,7 +745,7 @@ resultados_fh$inasistencia <- reportar_indicador(fh_inasistencia)
 # Estimacion final:
 #   theta^_d^FH = gamma_d * theta^_d^DIR + (1 - gamma_d) * (b0 + b1*urbana_d)
 # Por que se relacionan:
-#   poblacion_urbana: en diciembre de 2025 el desempleo fue de 3,2 % en el area urbana y de 1,5 % en la rural (INEC, 2026f), por lo que con mas poblacion urbana se espera mas desempleo.
+#   poblacion_urbana: en diciembre de 2025 el desempleo fue de 3,2 % en el area urbana y de 1,5 % en la rural (INEC, 2026e), por lo que con mas poblacion urbana se espera mas desempleo.
 fh_desempleo <- ajustar_fay_herriot("desempleo_general", "poblacion_urbana", 1)
 comprobar_seleccion(fh_desempleo, cand_desempleo)
 resultados_fh$desempleo <- reportar_indicador(fh_desempleo)
@@ -759,7 +763,7 @@ resultados_fh$desempleo <- reportar_indicador(fh_desempleo)
 # Estimacion final:
 #   theta^_d^FH = gamma_d * theta^_d^DIR + (1 - gamma_d) * (b0 + b1*bdh_d + b2*salario_d)
 # Por que se relacionan:
-#   bdh_general: el bono se dirige a nucleos familiares en pobreza o extrema pobreza (INEC, 2026b, p. 131), por lo que con mas hogares con bono se espera mas pobreza.
+#   bdh_general: el bono se dirige a nucleos familiares en pobreza o extrema pobreza (INEC, 2026a, p. 131), por lo que con mas hogares con bono se espera mas pobreza.
 #   salario_basico: Chile usa en su modelo de pobreza el porcentaje de afiliados con remuneracion inferior al salario minimo (MDSF, 2019, p. 12), por lo que con mas trabajadores en el salario basico se espera mas pobreza.
 # Por que se mantiene salario_basico: se esperaba positivo y en los dos modelos salio negativo.
 # Se mantiene porque es significativa, aporta a lo que explica el modelo y no repite informacion con bdh_general (VIF), y porque el modelo busca predecir y no determinar causalidad (MDSF, 2019, p. 24).
@@ -773,19 +777,20 @@ resultados_fh$pobreza <- reportar_indicador(fh_pobreza)
 ## 5.4 NBI adolescente ----
 
 # Enlace:
-#   theta_d = b0 + b1 * bdh_variable_d + u_d
+#   theta_d = b0 + b1 * bdh_variable_d + b2 * poblacion_urbana_d + u_d
 # Donde:
-#   theta_d           = porcentaje verdadero de adolescentes de 12 a 17 anios en hogares pobres por NBI, sobre la poblacion total.
-#   b0                = constante del modelo.
-#   b1 * bdh_variable = aporte de los hogares con BDH con componente variable por cada 100 habitantes, multiplicados por su coeficiente.
-#   u_d               = efecto de area del canton-anio.
+#   theta_d               = porcentaje verdadero de adolescentes de 12 a 17 anios en hogares pobres por NBI, sobre los adolescentes de 12 a 17 anios.
+#   b0                    = constante del modelo.
+#   b1 * bdh_variable     = aporte de los hogares con BDH con componente variable por cada 100 habitantes, multiplicados por su coeficiente.
+#   b2 * poblacion_urbana = aporte del porcentaje de poblacion urbana, multiplicado por su coeficiente.
+#   u_d                   = efecto de area del canton-anio.
 # Estimacion final:
-#   theta^_d^FH = gamma_d * theta^_d^DIR + (1 - gamma_d) * (b0 + b1*bdh_variable_d)
+#   theta^_d^FH = gamma_d * theta^_d^DIR + (1 - gamma_d) * (b0 + b1*bdh_variable_d + b2*urbana_d)
 # Por que se relacionan:
-#   bdh_variable: este bono se dirige a nucleos familiares en extrema pobreza con hijos menores de 18 anios (INEC, 2026b, p. 132), por lo que con mas hogares con este bono se espera mas adolescentes en hogares con NBI.
-# El modelo admite una o varias variables (Corral et al., 2022, p. 27).
-fh_nbi <- ajustar_fay_herriot("adolescentes_nbi_sobre_total_provisional",
-                              "bdh_variable", 1)
+#   bdh_variable: este bono se dirige a nucleos familiares en extrema pobreza con hijos menores de 18 anios (INEC, 2026a, p. 132), por lo que con mas hogares con este bono se espera mas adolescentes en hogares con NBI.
+#   poblacion_urbana: en el Censo 2022 los hogares pobres por NBI fueron el 23,6 % en el area urbana y el 60,7 % en la rural (INEC, 2024a, Tabla 8), por lo que con mas poblacion urbana se espera menos NBI adolescente.
+fh_nbi <- ajustar_fay_herriot("nbi_adolescentes_12_17",
+                              c("bdh_variable", "poblacion_urbana"), c(1, -1))
 comprobar_seleccion(fh_nbi, cand_nbi)
 resultados_fh$nbi <- reportar_indicador(fh_nbi)
 
@@ -802,7 +807,7 @@ resultados_fh$nbi <- reportar_indicador(fh_nbi)
 # Estimacion final:
 #   theta^_d^FH = gamma_d * theta^_d^DIR + (1 - gamma_d) * (b0 + b1*nacidos_d + b2*urbana_d)
 # Por que se relacionan:
-#   nacidos_sin_pareja: recoge el estado civil o conyugal de la madre (INEC, 2025b), por lo que con mas nacidos de madres sin pareja se espera mas hogares con un solo jefe e hijos menores.
+#   nacidos_sin_pareja: recoge el estado civil o conyugal de la madre (INEC, 2025c), por lo que con mas nacidos de madres sin pareja se espera mas hogares con un solo jefe e hijos menores.
 #   poblacion_urbana: las familias monoparentales pueden resultar de la ruptura de uniones, dentro de cambios familiares que se asocian con la urbanizacion (Ullmann, Maldonado y Rico, 2014, pp. 26 y 30), por lo que con mas poblacion urbana se espera mas monoparentalidad.
 fh_monoparentalidad <- ajustar_fay_herriot("monoparental_jefatura_aproximacion",
                                            c("nacidos_sin_pareja", "poblacion_urbana"), c(1, 1))
@@ -859,8 +864,7 @@ mostrar_etapa("6.1 Coeficientes no significativos (p >= 0,05) o con signo distin
 ## 6.2 Estimadores del Fay-Herriot (formato largo) ----
 
 # Misma estructura que estimaciones_originales.xlsx: una fila por indicador, canton y anio.
-# Los canton-anio sin estimacion directa reciben el valor
-# sintetico (tipo_estimacion = "solo_sintetico").
+# Los canton-anio sin estimacion directa reciben el valor sintetico (tipo_estimacion = "solo_sintetico").
 estimadores_fh <- estimadores %>%
   select(anio, codigo_provincia, provincia, codigo_canton, canton, indicador,
          muestra_denominador) %>%
@@ -874,7 +878,7 @@ estimadores_fh <- estimadores %>%
 
 ## 6.3 Indicadores del Fay-Herriot (formato ancho) ----
 
-# Misma estructura que construccion_indicadores_factores.xlsx: una fila por canton-anio y una columna por indicador.
+# Misma estructura que indicadores_directos.xlsx: una fila por canton-anio y una columna por indicador.
 indicadores_fh <- indicadores_agregados %>%
   select(all_of(claves_territorio)) %>%
   left_join(estimadores_fh %>%
@@ -929,7 +933,7 @@ mostrar_etapa("6.2-6.4 Tablas de salida", tibble(
 ## 6.5 Comparacion con la provincia (validacion, no corrige) ----
 
 # La ENEMDU da un dato mas confiable para la provincia que para el canton, porque la ENEMDU anual es representativa para las provincias
-# (INEC, Diseno muestral ENEMDU anual enero-diciembre 2025, p. 9).
+# (INEC, 2025b, p. 9).
 # Las estimaciones Fay-Herriot de los cantones se agregan a la provincia con el promedio ponderado de Corral et al. (2022, pp. 28-29, seccion 3.4.1),
 # que obtiene la estimacion de un nivel mas alto como la suma de las estimaciones de sus areas multiplicadas por su poblacion, dividida para la poblacion del nivel.
 # Ese valor se compara, por indicador, provincia y anio, con la estimacion directa de la provincia:
@@ -943,7 +947,6 @@ mostrar_etapa("6.2-6.4 Tablas de salida", tibble(
 # El promedio usa los cantones con muestra, que son los que forman la estimacion directa de la provincia.
 # La estimacion directa de la provincia es igual al promedio de las estimaciones directas de esos mismos cantones con los mismos pesos;
 # INDICADORES_PROVINCIALES.R lo comprueba en su seccion 4. Asi, entre los dos lados de la diferencia solo cambia la estimacion: la directa o la de Fay-Herriot.
-# La ENEMDU anual es representativa para las provincias (INEC, Diseno muestral ENEMDU anual enero-diciembre 2025, p. 9), por eso su dato sirve de referencia.
 # El Fay-Herriot no tiene por que coincidir con la estimacion directa del nivel mas alto (Corral et al., 2022, p. 25).
 # La diferencia solo se reporta y no se corrige ninguna estimacion, porque el ajuste no se recomienda salvo que la publicacion lo exija:
 # al forzar que las estimaciones coincidan con el nivel mas alto pierden sus propiedades optimas y suelen empeorar en sesgo y en error cuadratico medio;
@@ -972,7 +975,7 @@ mostrar_etapa("6.5 Comparacion con la provincia (promedio FH - directo de la pro
 
 ## 6.6 Exportacion ----
 
-# Archivos en DATAS_PROCESADAS:
+# Archivos en DATAS_PROCESADAS/05_FAY_HERRIOT:
 #   indicadores_fay_herriot.xlsx               estimaciones del Fay-Herriot, una columna por indicador (ancho)
 #   estimaciones_fay_herriot.xlsx              estimadores del Fay-Herriot con su error, IC y CV (largo)
 #   comparacion_original_gvf_fay_herriot.xlsx  original, varianza suavizada (GVF) y Fay-Herriot, lado a lado (largo)
@@ -995,7 +998,7 @@ if (isTRUE(exportar_tabla)) {
     left_join(select(estimaciones_fh, anio, codigo_canton, indicador, sintetico_xb_pct),
               by = c("anio", "codigo_canton", "indicador")) %>%
     mutate(indicador = unname(c(
-      pobreza_ingresos = "Pobreza", adolescentes_nbi_sobre_total_provisional = "NBI adolescente",
+      pobreza_ingresos = "Pobreza", nbi_adolescentes_12_17 = "NBI adolescente",
       monoparental_jefatura_aproximacion = "Monoparentalidad",
       inasistencia_12_17 = "Inasistencia", desempleo_general = "Desempleo")[indicador])) %>%
     ggplot(aes(sintetico_xb_pct, residuo_estandarizado)) +
@@ -1068,7 +1071,7 @@ if (isTRUE(exportar_tabla)) {
 # Resultados de los cinco indicadores juntos, como objetos (con mostrar_detalle <- TRUE tambien en consola).
 # Aporte de cada variable: ver 3.4.
 nombre_corto <- c(inasistencia_12_17 = "Inasistencia", desempleo_general = "Desempleo",
-                  pobreza_ingresos = "Pobreza", adolescentes_nbi_sobre_total_provisional = "NBI",
+                  pobreza_ingresos = "Pobreza", nbi_adolescentes_12_17 = "NBI",
                   monoparental_jefatura_aproximacion = "Monoparentalidad")
 corto <- function(d) mutate(d, indicador = unname(nombre_corto[indicador]))
 numero <- function(x, k = 4) formatC(x, digits = k, format = "f")
@@ -1115,12 +1118,13 @@ mostrar_etapa("6.7 Concordancia con la provincia", resumen_provincia %>% corto()
 
 # Seccion aparte: se puede correr sola despues del resto del script.
 # Junta, en tablas con los cinco indicadores, los resultados de cada uno (seccion 3.4), las muestra en consola
-# y las guarda en DATAS_PROCESADAS/resultados_fay_herriot.xlsx, en una sola hoja, una debajo de otra:
+# y las guarda en DATAS_PROCESADAS/05_FAY_HERRIOT/resultados_fay_herriot.xlsx, en una sola hoja, una debajo de otra:
 #   1. Modelo                      5. Bondad de ajuste (sin y con variables auxiliares)
 #   2. Resumen y precision          6. Varianza suavizada con efecto de diseno (GVF)
 #   3. Pesos de contraccion         7. Supuestos y precision
 #   4. Coeficientes de regresion    8. Concordancia con la provincia
 #   9. Modelo con todas las variables candidatas (signo esperado, coeficiente, valor p y decision)
+#   10. Aporte de cada variable auxiliar a lo que explica el modelo, con el VIF (seccion 3.4)
 # Formato de tabla sin colores: titulo en negrita, cuadro alrededor, linea debajo del encabezado y linea despues de la primera columna; todos los decimales.
 # Las estimaciones por area no van aqui porque estan en estimaciones_fay_herriot.xlsx.
 stopifnot(requireNamespace("openxlsx", quietly = TRUE), length(resultados_fh) == 5)
